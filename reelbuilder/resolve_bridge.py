@@ -39,6 +39,32 @@ def connect():
     return r
 
 
+def ensure_running(log=print, wait_s=150):
+    """If Resolve is closed, open it and wait until scripting answers and a project is loaded."""
+    st = status()
+    if st.get("ok") and st.get("project"):
+        return st
+    import platform
+    import subprocess
+    if platform.system() != "Darwin":
+        return st
+    if not st.get("ok"):
+        log("Resolve is closed — opening DaVinci Resolve…")
+        subprocess.run(["open", "-a", "DaVinci Resolve"], capture_output=True)
+    t0 = time.time()
+    told = False
+    while time.time() - t0 < wait_s:
+        time.sleep(4)
+        st = status()
+        if st.get("ok") and st.get("project"):
+            log(f"Resolve ready — project '{st['project']}'")
+            return st
+        if st.get("ok") and not st.get("project") and not told:
+            log("Resolve is open — choose your project in the Project Manager and I'll carry on…")
+            told = True
+    return status()
+
+
 def status():
     try:
         r = connect()
@@ -223,6 +249,7 @@ def build(reels, job, log):
         tl_set(tl, settings, log)
         start = tl.GetStartFrame()
         highlight = bool(rl.get("music_wav")) and not rl.get("srt")
+        nat = rl.get("nat_sound_db") is not None
         if tl.GetTrackCount("audio") < 2:
             tl.AddTrack("audio", "stereo")
         infos = []
@@ -239,7 +266,7 @@ def build(reels, job, log):
             s0 = int(round(sg["src_in"] * orig_fps))
             info = {"mediaPoolItem": mpi, "startFrame": s0, "endFrame": s0 + n_src - 1,
                     "recordFrame": start + rec0, "trackIndex": 1}
-            if highlight:
+            if highlight and not nat:
                 info["mediaType"] = 1
             infos.append((info, sg))
         items = []
@@ -256,6 +283,10 @@ def build(reels, job, log):
                 vid.SetProperty("Pan", float(sg.get("pan", 0.0)))
                 vid.SetProperty("Tilt", float(sg.get("tilt", 0.0)))
             for g in got or []:
+                if g and g.GetTrackTypeAndIndex()[0] == "audio" and nat:
+                    g.SetProperty("AudioVolumeEnabled", True)          # natural sound under the music
+                    g.SetProperty("AudioVolume", float(rl["nat_sound_db"]))
+                    continue
                 if g and g.GetTrackTypeAndIndex()[0] == "audio" and not highlight:
                     g.SetProperty("AudioVolumeEnabled", True)
                     g.SetProperty("AudioVolume", float(s.get("dialogue_gain_db", 3.0)))
@@ -275,7 +306,7 @@ def build(reels, job, log):
         if rl.get("music_wav"):
             m = mp.ImportMedia([rl["music_wav"]]) or []
             if m:
-                tr = 2 if not highlight else 1
+                tr = 2 if (not highlight or nat) else 1
                 mp.AppendToTimeline([{"mediaPoolItem": m[0], "recordFrame": start, "trackIndex": tr, "mediaType": 2}])
         # subtitles (Whisper SRT)
         if rl.get("srt"):
@@ -286,6 +317,14 @@ def build(reels, job, log):
                 tl.SetCurrentTimecode(tc(start, fps))
                 if not mp.AppendToTimeline([{"mediaPoolItem": sub[0], "recordFrame": start}]):
                     mp.AppendToTimeline([sub[0]])
+        # time-of-day labels (day in the life) on their own subtitle track
+        if rl.get("labels_srt"):
+            lab = mp.ImportMedia([rl["labels_srt"]]) or []
+            if lab:
+                while tl.GetTrackCount("subtitle") < (2 if rl.get("srt") else 1):
+                    tl.AddTrack("subtitle")
+                mp.AppendToTimeline([{"mediaPoolItem": lab[0], "recordFrame": start,
+                                      "trackIndex": 2 if rl.get("srt") else 1}])
         # hook title (Text+), no captions underneath (captions start after the hook)
         if rl.get("hook_card") and rl["hook_card"].get("text"):
             try:

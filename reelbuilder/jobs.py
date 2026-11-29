@@ -98,8 +98,8 @@ class Job:
                  "format": b["format"], "hook": b.get("hook"), "why": b.get("why")} for b in built],
                 "judged": plan.get("judged"), "out_dir": sp["out_dir"]}
             if sp.get("build_in_resolve", True):
-                st = resolve_bridge.status()
-                if st.get("ok"):
+                st = resolve_bridge.ensure_running(self.log)
+                if st.get("ok") and st.get("project"):
                     self.log(f"Resolve {st['version']} — project '{st['project']}'")
                     names = resolve_bridge.build(built, sp, self.log)
                     self.result["timelines"] = names
@@ -207,7 +207,7 @@ def revise(job_id, edit_name, notes, add_to_style=False):
                 sp2 = {**sp, "notes": (sp.get("notes") or "") + "\nREVISION NOTES: " + notes, "name": base + "_v2"}
                 newplan = planner.plan_highlight(sp2, style, j.log)
             built = planner.finish(newplan, sp, style, j.log)
-            if resolve_bridge.status().get("ok"):
+            if resolve_bridge.ensure_running(j.log).get("project"):
                 j.result["timelines"] = resolve_bridge.build(built, sp, j.log)
             j.result["edits"] = [{"name": b["timeline_name"], "cuts": len(b["segments"]), "format": b["format"]} for b in built]
             (j.dir / "plan.json").write_text(json.dumps({"mode": newplan["mode"], "reels": built}, indent=2, default=str))
@@ -244,6 +244,9 @@ def build_in_resolve(job_id):
     def work():
         try:
             j.state = "running"
+            st = resolve_bridge.ensure_running(j.log)
+            if not (st.get("ok") and st.get("project")):
+                raise RuntimeError("Resolve isn't ready: " + st.get("message", "open a project in Resolve"))
             j.result["timelines"] = resolve_bridge.build(plan["reels"], jd["spec"], j.log)
             j.state = "done"
             j.log("Done ✓")

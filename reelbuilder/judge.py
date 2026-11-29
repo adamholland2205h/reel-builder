@@ -121,16 +121,29 @@ def _face_centre(img):
 
 
 def _shake(path, t, fps):
-    """Global motion over a 1s burst: returns (motion, jerk). Smooth pans = motion high, jerk low."""
+    """Camera motion over a 1s burst (10 fps): tracks background features and fits a similarity
+    transform with RANSAC, so people/objects moving in frame are ignored. Returns (motion, jerk) in px
+    per step at 320px width. Smooth pans = high motion, low jerk; handheld shake = high jerk."""
     frames = grab(path, t, width=320, n=10, fps=10)
     if len(frames) < 4:
         return 0.0, 0.0
-    g = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32) for f in frames]
-    win = cv2.createHanningWindow(g[0].shape[::-1], cv2.CV_32F)
+    g = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames]
     shifts = []
     for a, b in zip(g, g[1:]):
-        (dx, dy), _ = cv2.phaseCorrelate(a, b, win)
-        shifts.append((dx, dy))
+        p0 = cv2.goodFeaturesToTrack(a, maxCorners=300, qualityLevel=0.01, minDistance=7)
+        if p0 is None or len(p0) < 12:
+            shifts.append((0.0, 0.0))
+            continue
+        p1, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p0, None, winSize=(21, 21), maxLevel=3)
+        ok = st.ravel() == 1
+        if ok.sum() < 10:
+            shifts.append((0.0, 0.0))
+            continue
+        M, inl = cv2.estimateAffinePartial2D(p0[ok], p1[ok], method=cv2.RANSAC, ransacReprojThreshold=2.0)
+        if M is None:
+            shifts.append((0.0, 0.0))
+            continue
+        shifts.append((float(M[0, 2]), float(M[1, 2])))
     s = np.array(shifts)
     motion = float(np.mean(np.hypot(s[:, 0], s[:, 1])))
     jerk = float(np.mean(np.hypot(*np.diff(s, axis=0).T))) if len(s) > 2 else 0.0

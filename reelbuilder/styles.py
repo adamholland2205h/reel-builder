@@ -77,6 +77,30 @@ BUILTIN = [
         "slowmo": {"enabled": True, "factor": 0.5, "min_source_fps": 48},
     },
     {
+        "id": "day-in-the-life", "name": "Day in the life", "kind": "highlight",
+        "description": "A real day compressed into a short: flash-forward hook, then morning to night in shooting order, "
+                       "time-of-day labels, natural sound moments, beat cuts that breathe, ending on a payoff.",
+        "rules": [
+            "Open on the most interesting moment of the day as a 1-2s flash-forward hook (the part of the day viewers never get to see), then go back to the start.",
+            "After the hook, run strictly in shooting order, morning to night, so the day reads as one clear story.",
+            "Break the day into chapters (morning / work / break / the big moment / evening) with short time-of-day labels like '6:12am'.",
+            "Show the parts of the job or life people never see: process, behind the scenes, prep, details, hands at work.",
+            "Mix wides for context, mediums for action and close-ups for detail inside every chapter; never three similar shots in a row.",
+            "Let natural sound breathe: keep short moments of real audio (kettle click, door, laugh, a line to camera) and cut on those sounds as well as the beat.",
+            "Pace: snappy through routine bits, slow down for the key moment of the day, then lift again.",
+            "If someone talks to camera, use it as the narration spine and lay B-roll over it.",
+            "End on a payoff or reflection (the finished result, the last light, a closing line), not a random clip.",
+            "Reject boring shots, empty frames and floor shots; check about 10 frames per clip.",
+        ],
+        "pacing": {"avg_shot_s": 1.6, "min_shot_s": 0.6, "max_shot_s": 3.5, "cut_on": "beat"},
+        "framing": {"punch_in": 1.0, "alternate_punch": False, "eye_line": 0.38, "headroom": 0.08},
+        "captions": {"enabled": False},
+        "hook": {"enabled": True, "seconds": 1.5},
+        "audio": {"music": True, "music_level_db": -2.0, "duck_under_speech": True, "nat_sound": True, "nat_sound_db": -10.0},
+        "slowmo": {"enabled": True, "factor": 0.5, "min_source_fps": 48},
+        "day_in_life": {"flash_forward": True, "chronological": True, "time_labels": True, "label_format": "%-I:%M%p"},
+    },
+    {
         "id": "talking-head-ad", "name": "Talking-head ad", "kind": "ad",
         "description": "Direct-response ad from a talking head: hook in 2s, tight cuts, punch-ins every sentence.",
         "rules": [
@@ -108,7 +132,8 @@ def slug(name):
 def ensure_builtins():
     for b in BUILTIN:
         f = STYLES_DIR / f"{b['id']}.json"
-        if not f.exists():
+        if not f.exists() or (json.loads(f.read_text()).get("builtin") and json.loads(f.read_text()).get("rules") != b["rules"]
+                              and not json.loads(f.read_text()).get("edited")):
             st = _merge(BASE, b)
             st["builtin"] = True
             f.write_text(json.dumps(st, indent=2))
@@ -136,6 +161,8 @@ def get(style_id):
 def save(style):
     style = _merge(BASE, style)
     style["id"] = style.get("id") or slug(style.get("name", "style"))
+    if style.get("builtin"):
+        style["edited"] = True   # your edits to a built-in style are never overwritten by app updates
     style["updated"] = time.strftime("%Y-%m-%d %H:%M")
     (STYLES_DIR / f"{style['id']}.json").write_text(json.dumps(style, indent=2))
     return style

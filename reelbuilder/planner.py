@@ -25,6 +25,25 @@ def job_fps(job):
     return float(job.get("fps") or load_settings()["timeline_fps"])
 
 
+def _clock(info):
+    """Camera clock time of a clip (naive local time as written by the camera)."""
+    import datetime
+    c = (info or {}).get("created")
+    if not c:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(str(c).replace("Z", "").split("+")[0].split(".")[0])
+    except Exception:
+        return None
+
+
+def _label(dt, fmt="%-I:%M%p"):
+    try:
+        return dt.strftime(fmt).lower()
+    except ValueError:  # platforms without %-I
+        return dt.strftime("%I:%M%p").lstrip("0").lower()
+
+
 def job_res(job, fmt):
     """Per-job resolution, e.g. job["resolutions"] = {"9:16": [2160, 3840]}; falls back to 1080 base."""
     r = (job.get("resolutions") or {}).get(fmt)
@@ -257,8 +276,16 @@ def plan_highlight(job, style, log):
         picks.append(c)
         uses[id(c)] = uses.get(id(c), 0) + 1
         i += 1
-    if chrono:
-        picks.sort(key=lambda r: os.path.getmtime(r["path"]))
+    dl = style.get("day_in_life") or {}
+    if dl.get("chronological") or chrono:
+        key = lambda r: (_clock(r["info"]) or __import__("datetime").datetime.fromtimestamp(os.path.getmtime(r["path"])))
+        if dl.get("flash_forward") and len(picks) > 2:
+            hero = max(pool, key=lambda r: (1 if r.get("ai", {}).get("hero") else 0, r.get("final", 0)))
+            rest = picks[1:] if picks[0] is hero else [x for x in picks if x is not hero][: len(picks) - 1]
+            rest.sort(key=key)
+            picks = [hero] + rest
+        else:
+            picks.sort(key=key)
     # party rule: end on dancing, never the cake
     dancing = [p for p in pool if p.get("ai", {}).get("label") == "dancing"]
     if picks and dancing and picks[-1].get("ai", {}).get("label") != "dancing":
@@ -297,6 +324,17 @@ def plan_highlight(job, style, log):
                      "rec_in": round(a, 3), "rec_out": round(a + src_len / speed, 3), "speed": round(speed, 3),
                      "label": p.get("ai", {}).get("label"), "score": round(p.get("final", 0), 1),
                      "face": (p.get("face_track") or [None])[0]})
+    if dl.get("time_labels"):
+        last = None
+        start_i = 1 if dl.get("flash_forward") and len(segs) > 2 else 0
+        for sg in segs[start_i:]:
+            dt = _clock(probe(sg["src"])) if sg.get("src") else None
+            if dt is None:
+                continue
+            if last is None or (dt - last).total_seconds() >= 40 * 60:
+                sg["time_label"] = _label(dt + __import__("datetime").timedelta(seconds=sg["src_in"]),
+                                          dl.get("label_format", "%-I:%M%p"))
+                last = dt
     reel = {"name": job.get("name") or "Highlight_01", "hook": "", "segments": segs, "music": mus}
     return {"mode": "highlight", "reels": [reel], "judged": [
         {k: r.get(k) for k in ("name", "path", "score", "verdict", "reasons", "aesthetic", "sheet")} |
@@ -361,6 +399,19 @@ def finish(plan, job, style, log):
                 r2["srt"], r2["ass"] = str(srt), str(ass)
             if hook_s:
                 r2["hook_card"] = {"text": reel["hook"], "s": 0, "e": hook_s}
+            labels = [(sg["rec_in"], min(sg["rec_in"] + 1.6, sg["rec_out"] + 1.0, total), sg["time_label"])
+                      for sg in r2["segments"] if sg.get("time_label")]
+            if labels:
+                from .captions import _ts_srt
+                lines = []
+                for i, (a, b, t) in enumerate(labels, 1):
+                    lines += [str(i), f"{_ts_srt(a)} --> {_ts_srt(b)}", t, ""]
+                lp = outdir / f"{r2['timeline_name']}_times.srt"
+                lp.write_text("\n".join(lines))
+                r2["labels_srt"] = str(lp)
+            aud = style.get("audio", {})
+            if aud.get("nat_sound"):
+                r2["nat_sound_db"] = float(aud.get("nat_sound_db", -10))
             # music
             mus = reel.get("music") or job.get("music") or {}
             if mus.get("path"):

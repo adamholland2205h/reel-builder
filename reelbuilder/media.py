@@ -103,8 +103,16 @@ def probe(path):
     v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), None)
     a = [s for s in j.get("streams", []) if s.get("codec_type") == "audio"]
     dur = float(j.get("format", {}).get("duration", 0) or 0)
+    tags = j.get("format", {}).get("tags", {}) or {}
+    created = tags.get("creation_time") or (v or {}).get("tags", {}).get("creation_time") if v else tags.get("creation_time")
+    if not created:
+        try:
+            import datetime
+            created = datetime.datetime.fromtimestamp(os.path.getmtime(path)).isoformat()
+        except Exception:
+            created = None
     info = {
-        "path": path, "name": os.path.basename(path), "duration": round(dur, 3),
+        "path": path, "name": os.path.basename(path), "duration": round(dur, 3), "created": created,
         "camera": camera_from_name(os.path.basename(path)),
         "audio_streams": len(a),
         "audio_channels": a[0].get("channels", 0) if a else 0,
