@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import updater, brain, config, jobs, judge, learn, media, music, resolve_bridge, styles, transcribe, vision_mac
+from . import updater, caption_styles, brain, config, jobs, judge, learn, media, music, resolve_bridge, styles, transcribe, vision_mac
 
 UI = Path(__file__).resolve().parent.parent / "ui"
 TASKS = {}
@@ -139,6 +139,30 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, TASKS.get(p.split("/", 1)[1], {"state": "missing"}))
             if p == "settings":
                 return self._send(200, config.load_settings())
+            if p == "caption_presets":
+                return self._send(200, [{"id": k, **v} for k, v in caption_styles.PRESETS.items()])
+            if p == "caption_preview":
+                cfg = dict(caption_styles.PRESETS.get(q.get("id", "gold-pop"), caption_styles.PRESETS["gold-pop"]))
+                if q.get("pos") in caption_styles.POSITIONS:
+                    cfg["y"] = caption_styles.POSITIONS[q["pos"]]
+                if q.get("accent"):
+                    cfg["accent"] = "#" + q["accent"].lstrip("#")
+                if q.get("upper") in ("0", "1"):
+                    cfg["upper"] = q["upper"] == "1"
+                if q.get("size"):
+                    cfg["size"] *= float(q["size"])
+                if q.get("words"):
+                    cfg["max_words"] = int(q["words"])
+                w, h = (540, 960) if q.get("fmt", "9:16") == "9:16" else (960, 540)
+                out = config.CACHE_DIR / f"capprev_{abs(hash(json.dumps([cfg, w, q.get('bg')], sort_keys=True)))}.png"
+                if not out.exists():
+                    caption_styles.preview_png(cfg, w, h, "THIS IS HOW YOUR CAPTIONS WILL LOOK", str(out), q.get("bg"))
+                if out.exists():
+                    return self._send(200, out.read_bytes(), "image/png")
+                return self._send(404, {"error": "preview failed"})
+            if p == "lastjob":
+                f = config.SUPPORT / "last_job.json"
+                return self._send(200, json.loads(f.read_text()) if f.exists() else {})
             if p == "update/check":
                 return self._send(200, updater.check())
             if p == "image":  # contact sheets / thumbs from the cache only
@@ -180,7 +204,21 @@ class H(BaseHTTPRequestHandler):
                 styles.delete(b["id"])
                 return self._send(200, {"ok": True})
             if p == "jobs":
+                (config.SUPPORT / "last_job.json").write_text(json.dumps(
+                    {k: v for k, v in b.items() if k not in ("quick", "sources", "brief_file", "name", "notes")}))
                 return self._send(200, {"id": jobs.start(b)})
+            if p == "quick":
+                paths = b.get("paths") or media.scan_videos(b["folder"])
+                return self._send(200, {"id": jobs.start_quick(paths, b.get("notes", ""), b.get("length", 45),
+                                                               b.get("formats", ["9:16"]))})
+            if p.startswith("jobs/") and p.endswith("/cancel"):
+                return self._send(200, {"ok": jobs.cancel(p.split("/")[1])})
+            if p.startswith("jobs/") and p.endswith("/delete"):
+                return self._send(200, {"ok": jobs.delete(p.split("/")[1])})
+            if p == "reveal":
+                if platform.system() == "Darwin" and os.path.exists(b["path"]):
+                    subprocess.Popen(["open", "-R" if os.path.isfile(b["path"]) else "", b["path"]] if os.path.isfile(b["path"]) else ["open", b["path"]])
+                return self._send(200, {"ok": True})
             if p.startswith("jobs/") and p.endswith("/revise"):
                 jid = p.split("/")[1]
                 return self._send(200, {"id": jobs.revise(jid, b["edit"], b["notes"], b.get("add_to_style", False))})

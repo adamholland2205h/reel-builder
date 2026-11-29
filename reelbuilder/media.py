@@ -10,7 +10,7 @@ VIDEO_EXT = {".mov", ".mp4", ".mxf", ".mts", ".m4v", ".avi", ".mkv", ".braw", ".
 AUDIO_EXT = {".wav", ".mp3", ".aif", ".aiff", ".m4a", ".flac"}
 SKIP_DIRS = {".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems",
              "CacheClip", ".gallery", "Resolve Project Backups", "OptimizedMedia",
-             "ProxyMedia", ".DocumentRevisions-V100"}
+             "ProxyMedia", ".DocumentRevisions-V100", "Reel Builder exports"}
 
 
 def find_tool(name):
@@ -64,7 +64,7 @@ def scan_videos(folder, limit=2000):
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
         for f in sorted(files):
-            if f.startswith("._"):
+            if f.startswith("._") or f.endswith("_captions.mov"):
                 continue
             if Path(f).suffix.lower() in VIDEO_EXT:
                 found.append(os.path.join(root, f))

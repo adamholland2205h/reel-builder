@@ -308,6 +308,33 @@ def build(reels, job, log):
             if m:
                 tr = 2 if (not highlight or nat) else 1
                 mp.AppendToTimeline([{"mediaPoolItem": m[0], "recordFrame": start, "trackIndex": tr, "mediaType": 2}])
+        # B-roll cutaways on V2
+        ovs = rl.get("overlays_planned") or []
+        if ovs:
+            need_o = [o["src"] for o in ovs if o["src"] not in idx]
+            if need_o:
+                for it in mp.ImportMedia(sorted(set(need_o))) or []:
+                    idx[it.GetClipProperty("File Path")] = it
+            if tl.GetTrackCount("video") < 2:
+                tl.AddTrack("video")
+            for o in ovs:
+                m = idx.get(o["src"])
+                if not m:
+                    continue
+                ofps = float(o.get("src_fps") or fps)
+                r0 = int(round(o["rec_in"] * fps))
+                n = max(1, int(round(o["rec_out"] * fps)) - r0)
+                s0 = int(round(o["src_in"] * ofps))
+                mp.AppendToTimeline([{"mediaPoolItem": m, "startFrame": s0, "endFrame": s0 + max(1, int(round(n * ofps / fps))) - 1,
+                                      "recordFrame": start + r0, "trackIndex": 2, "mediaType": 1}])
+        # styled captions layer on the top video track (transparent ProRes 4444)
+        if rl.get("captions_layer"):
+            cl = mp.ImportMedia([rl["captions_layer"]]) or []
+            if cl:
+                ctrack = 3 if ovs else 2
+                while tl.GetTrackCount("video") < ctrack:
+                    tl.AddTrack("video")
+                mp.AppendToTimeline([{"mediaPoolItem": cl[0], "recordFrame": start, "trackIndex": ctrack, "mediaType": 1}])
         # subtitles (Whisper SRT)
         if rl.get("srt"):
             sub = mp.ImportMedia([rl["srt"]]) or []
@@ -317,6 +344,11 @@ def build(reels, job, log):
                 tl.SetCurrentTimecode(tc(start, fps))
                 if not mp.AppendToTimeline([{"mediaPoolItem": sub[0], "recordFrame": start}]):
                     mp.AppendToTimeline([sub[0]])
+                if rl.get("captions_layer"):   # burned layer is the visible one; keep SRT for editing, track off
+                    try:
+                        tl.SetTrackEnable("subtitle", 1, False)
+                    except Exception:
+                        pass
         # time-of-day labels (day in the life) on their own subtitle track
         if rl.get("labels_srt"):
             lab = mp.ImportMedia([rl["labels_srt"]]) or []

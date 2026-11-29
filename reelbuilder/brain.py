@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 from .config import CACHE_DIR, load_settings
+from . import control
 
 CANDIDATES = [
     "~/.claude/local/claude", "~/.local/bin/claude", "/opt/homebrew/bin/claude",
@@ -108,7 +109,7 @@ def ask(prompt, images=(), model=None, timeout=900, cache=True, want_json=True):
             cmd += ["--add-dir", d]
     if model:
         cmd += ["--model", model]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_env(), cwd=str(CACHE_DIR))
+    r = control.run(cmd, text=True, timeout=timeout, env=_env(), cwd=str(CACHE_DIR))
     try:
         env = json.loads(r.stdout)
     except json.JSONDecodeError:

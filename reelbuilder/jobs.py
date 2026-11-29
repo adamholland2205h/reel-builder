@@ -10,10 +10,88 @@ import zipfile
 import re
 from pathlib import Path
 
-from . import brain, judge, media, planner, resolve_bridge, styles, transcribe
+import queue
+import platform
+import shutil
+import subprocess
+
+from . import brain, control, judge, media, planner, quick, resolve_bridge, styles, transcribe
 from .config import JOBS_DIR
 
 RUNNING = {}
+QUEUE = queue.Queue()
+ORDER = []          # ids waiting, in order
+
+
+def notify(title, msg):
+    if platform.system() == "Darwin":
+        m = msg.replace('"', "'")[:180]
+        subprocess.Popen(["osascript", "-e", f'display notification "{m}" with title "{title}" sound name "Glass"'])
+
+
+def _worker():
+    while True:
+      try:
+        job, fn = QUEUE.get()
+        if job.id in ORDER:
+            ORDER.remove(job.id)
+        if job.cancel_event.is_set():
+            job.state = "cancelled"
+            with open(job.logf, "a") as f:
+                f.write(f"[{time.strftime('%H:%M:%S')}] Cancelled before it started\n")
+            job.save()
+            continue
+        control.bind(job)
+        try:
+            fn()
+        except BaseException as e:  # never let one job kill the queue
+            job.state = "cancelled" if isinstance(e, control.Cancelled) else "error"
+            job.save()
+        finally:
+            control.bind(None)
+            for p in list(job.procs):
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+      except BaseException:   # the queue worker must never die
+        traceback.print_exc()
+
+
+threading.Thread(target=_worker, daemon=True).start()
+
+
+def enqueue(job, fn):
+    RUNNING[job.id] = job
+    job.state = "queued"
+    ORDER.append(job.id)
+    job.save()
+    if len(ORDER) > 1:
+        job.log(f"Waiting in queue (position {len(ORDER)})")
+    QUEUE.put((job, fn))
+    return job.id
+
+
+def cancel(job_id):
+    j = RUNNING.get(job_id)
+    if not j:
+        return False
+    j.cancel_event.set()
+    for p in list(j.procs):
+        try:
+            p.kill()
+        except Exception:
+            pass
+    j.log("Cancelling…")
+    return True
+
+
+def delete(job_id):
+    if job_id in RUNNING and RUNNING[job_id].state in ("running", "queued"):
+        raise RuntimeError("Cancel the edit before deleting it.")
+    shutil.rmtree(JOBS_DIR / job_id, ignore_errors=True)
+    RUNNING.pop(job_id, None)
+    return True
 
 
 def brief_text(path):
@@ -46,16 +124,23 @@ class Job:
         self.logf = self.dir / "log.txt"
         self.state = "queued"
         self.result = {}
+        self.progress = 0
+        self.stage = ""
+        self.cancel_event = threading.Event()
+        self.procs = set()
 
     def log(self, msg):
         line = f"[{time.strftime('%H:%M:%S')}] {msg}"
         with open(self.logf, "a") as f:
             f.write(line + "\n")
+        if self.cancel_event.is_set() and msg != "Cancelling…":
+            raise control.Cancelled("Cancelled")
 
     def save(self):
         tmp = self.dir / "job.json.tmp"
         tmp.write_text(json.dumps(
-            {"id": self.id, "spec": self.spec, "state": self.state, "result": self.result}, indent=2, default=str))
+            {"id": self.id, "spec": self.spec, "state": self.state, "result": self.result,
+             "progress": self.progress, "stage": self.stage}, indent=2, default=str))
         tmp.replace(self.dir / "job.json")
 
     # ------------------------------------------------------------------
@@ -76,9 +161,13 @@ class Job:
             sp["sources"] = srcs
             sp.setdefault("out_dir", str(Path(sp.get("folder") or Path(srcs[0]).parent) / "Reel Builder exports" / self.id))
             mode = sp.get("mode") or ("highlight" if style["kind"] == "highlight" else "talk")
+            if sp.get("quick"):
+                mode = "quick"
             self.log(f"Style: {style['name']}  |  mode: {mode}  |  formats: {', '.join(sp.get('formats', ['9:16']))}"
                      f"  |  {sp.get('fps', 25)} fps  |  {sp.get('length', 30)}s")
-            if mode == "talk":
+            if mode == "quick":
+                plan = quick.to_plan(sp["quick"], self.log)
+            elif mode == "talk":
                 if len(srcs) > 1:  # pick the longest clip with audio as the talk
                     infos = [media.probe(s) for s in srcs]
                     infos = [i for i in infos if i.get("audio_streams")]
@@ -101,6 +190,7 @@ class Job:
                 st = resolve_bridge.ensure_running(self.log)
                 if st.get("ok") and st.get("project"):
                     self.log(f"Resolve {st['version']} — project '{st['project']}'")
+                    control.progress(88, "Building in Resolve")
                     names = resolve_bridge.build(built, sp, self.log)
                     self.result["timelines"] = names
                     if sp.get("scope_check", True):
@@ -113,21 +203,52 @@ class Job:
                     self.log("Resolve not reachable — plans saved; open Resolve and press 'Build in Resolve'. "
                              + st.get("message", ""))
             self.state = "done"
+            self.progress, self.stage = 100, "Done"
             self.log("Done ✓")
+            notify("Reel Builder", f"{sp.get('name') or 'Edit'} is ready ({len(self.result.get('edits', []))} timeline(s))")
+        except control.Cancelled:
+            self.state = "cancelled"
+            self.stage = "Cancelled"
+            with open(self.logf, "a") as f:
+                f.write(f"[{time.strftime('%H:%M:%S')}] Cancelled — nothing else was changed.\n")
         except Exception as e:
             self.state = "error"
             self.result["error"] = str(e)
-            self.log("ERROR: " + str(e))
-            self.log(traceback.format_exc()[-1500:])
+            with open(self.logf, "a") as f:
+                f.write(f"[{time.strftime('%H:%M:%S')}] ERROR: {e}\n{traceback.format_exc()[-1500:]}\n")
+            notify("Reel Builder", f"{sp.get('name') or 'Edit'} failed: {e}")
         self.save()
 
 
 def start(spec):
     j = Job(spec)
-    RUNNING[j.id] = j
-    j.save()
-    threading.Thread(target=j.run, daemon=True).start()
-    return j.id
+    return enqueue(j, j.run)
+
+
+def start_quick(paths, notes, length, formats):
+    """Quick suggest runs as a job too, so it can be cancelled and shows progress."""
+    j = Job({"name": "Quick suggest", "kind": "suggest", "sources": paths, "notes": notes,
+             "length": length, "formats": formats})
+
+    def work():
+        try:
+            j.state = "running"
+            j.save()
+            j.result = quick.analyse(paths, notes, length, formats, log=j.log)
+            j.state = "done"
+            j.progress = 100
+            j.log("Suggestion ready ✓")
+            notify("Reel Builder", "Your quick edit suggestion is ready")
+        except control.Cancelled:
+            j.state = "cancelled"
+        except Exception as e:
+            j.state = "error"
+            j.result = {"error": str(e)}
+            with open(j.logf, "a") as f:
+                f.write(f"ERROR: {e}\n")
+        j.save()
+
+    return enqueue(j, work)
 
 
 def get(job_id):
@@ -141,6 +262,10 @@ def get(job_id):
     if j:
         data["state"] = j.state
         data["result"] = j.result
+        data["progress"] = j.progress
+        data["stage"] = j.stage
+        if j.id in ORDER:
+            data["queue_pos"] = ORDER.index(j.id) + 1
     data["log"] = log[-20000:]
     return data
 
@@ -156,7 +281,10 @@ def list_jobs(n=30):
                 continue
             if j["state"] in ("running", "queued") and j["id"] not in RUNNING:
                 j["state"] = "interrupted"
-            out.append({"id": j["id"], "state": j["state"], "style": j["spec"].get("style"),
+            if j["id"] in RUNNING:
+                j["state"] = RUNNING[j["id"]].state
+            out.append({"id": j["id"], "state": j["state"], "style": j["spec"].get("style"), "kind": j["spec"].get("kind"),
+                        "progress": RUNNING[j["id"]].progress if j["id"] in RUNNING else j.get("progress", 0),
                         "name": j["spec"].get("name"), "edits": len(j.get("result", {}).get("edits", []))})
     return out
 
@@ -214,14 +342,12 @@ def revise(job_id, edit_name, notes, add_to_style=False):
             j.state = "done"
             j.log("Revision done ✓")
         except Exception as e:
-            j.state = "error"
-            j.log("ERROR: " + str(e))
-            j.log(traceback.format_exc()[-1200:])
+            j.state = "cancelled" if isinstance(e, control.Cancelled) else "error"
+            with open(j.logf, "a") as f:
+                f.write(("Cancelled\n" if j.state == "cancelled" else f"ERROR: {e}\n{traceback.format_exc()[-1200:]}\n"))
         j.save()
 
-    j.save()
-    threading.Thread(target=work, daemon=True).start()
-    return j.id
+    return enqueue(j, work)
 
 
 def _ids_to_ranges(ids):
@@ -251,9 +377,9 @@ def build_in_resolve(job_id):
             j.state = "done"
             j.log("Done ✓")
         except Exception as e:
-            j.state = "error"
-            j.log("ERROR: " + str(e))
+            j.state = "cancelled" if isinstance(e, control.Cancelled) else "error"
+            with open(j.logf, "a") as f:
+                f.write("Cancelled\n" if j.state == "cancelled" else f"ERROR: {e}\n")
         j.save()
 
-    threading.Thread(target=work, daemon=True).start()
-    return j.id
+    return enqueue(j, work)

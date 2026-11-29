@@ -48,6 +48,10 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 .hide{display:none!important}.muted{color:var(--mut)}.small{font-size:12px}
 .wave{height:56px;display:flex;align-items:flex-end;gap:1px;margin:8px 0;cursor:pointer;position:relative}.wave i{flex:1;background:#3a3628}.wave i.sel{background:var(--gold)}
 .drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:26px;text-align:center;color:var(--mut);cursor:pointer}.drop:hover{border-color:var(--gold);color:var(--text)}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0 4px}.prog i{display:block;height:100%;background:var(--gold);transition:width .4s}
+.caps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.cap{cursor:pointer;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
+.cap.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.cap img{width:100%;display:block;aspect-ratio:9/16;object-fit:cover;background:#222}.cap div{padding:6px 8px;font-size:12px}
+.seg{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid var(--line)}.seg .t{font-size:13px}.seg .m{font-size:11px;color:var(--mut)}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:6px 14px;font-size:13px}.kv div:nth-child(odd){color:var(--mut)}
 </style>
 </head>
@@ -56,6 +60,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 <nav>
   <div class="brand">ADAMTE MEDIA<small>Reel Builder <span id="ver"></span></small></div>
   <button data-p="new" class="on">＋ New edit</button>
+  <button data-p="quick">⚡ Quick suggest</button>
   <button data-p="footage">▣ Footage &amp; clip judge</button>
   <button data-p="styles">✦ Edit styles</button>
   <button data-p="learn">◎ Learn a style</button>
@@ -110,7 +115,28 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
   </div>
 
   <div class="card">
-    <h2 style="margin-top:0">5 · Music (optional)</h2>
+    <h2 style="margin-top:0">5 · Subtitles</h2>
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:20px">
+      <div style="flex:1;min-width:300px">
+        <div class="chips" id="subsmode"><span class="chip" data-v="style">Use style default</span><span class="chip" data-v="on">Subtitles on</span><span class="chip" data-v="off">No subtitles</span></div>
+        <div id="subsopts" style="margin-top:14px">
+          <label>Subtitle style</label><div class="caps" id="caps"></div>
+          <div class="grid g4" style="margin-top:12px">
+            <div><label>Position</label><select id="spos"><option value="">Style default</option><option value="top">Top</option><option value="middle">Middle</option><option value="waist">Waist</option><option value="lower">Lower</option><option value="bottom">Bottom</option></select></div>
+            <div><label>Words per line</label><select id="swords"><option value="">Default</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>7</option></select></div>
+            <div><label>Size</label><input id="ssize" type="range" min="0.7" max="1.5" step="0.05" value="1"></div>
+            <div><label>Highlight colour</label><input id="sacc" type="color" value="#d4af37" style="height:38px;padding:3px"></div>
+          </div>
+          <div class="row small" style="margin-top:10px"><label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="supper" checked> CAPITALS</label>
+          <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="sburn" checked> Styled captions layer on top track (SRT also added for editing)</label></div>
+        </div>
+      </div>
+      <div style="width:200px"><label>Preview</label><img id="capprev" style="width:200px;aspect-ratio:9/16;border-radius:10px;border:1px solid var(--line);background:#222;object-fit:cover"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">6 · Music (optional)</h2>
     <div class="row"><input id="mpath" placeholder="Drop in an Epidemic Sound track" readonly style="flex:1"><button class="btn sm" onclick="pickMusic()">Choose track</button><button class="btn sm" onclick="clearMusic()">Clear</button></div>
     <div id="mbox" class="hide">
       <div class="small muted" id="minfo"></div>
@@ -135,7 +161,20 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
       <button class="btn gold" onclick="startJob()">Build edit →</button>
     </div>
   </div>
-  <div class="card hide" id="runbox"><h2 style="margin-top:0">Progress</h2><div class="log" id="runlog"></div><div id="runres"></div></div>
+  <div class="card hide" id="runbox"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Progress</h2><button class="btn sm" id="runcancel">Cancel</button></div>
+  <div class="prog"><i id="runbar" style="width:0%"></i></div><div class="small muted" id="runstage"></div><div class="log" id="runlog" style="margin-top:10px"></div><div id="runres"></div></div>
+</section>
+
+<!-- QUICK -->
+<section id="p-quick" class="hide">
+  <h1>Quick suggest</h1><p class="sub">Reads every clip, makes subtitles for the ones with speech, then Claude listens through the lot and suggests an edit in one go. Tweak it, then build it in Resolve.</p>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px"><button class="btn sm" onclick="pickFolder()">Choose folder…</button><button class="btn sm" onclick="pickFiles()">Choose clips…</button><span class="muted small" id="qsrc">Uses the footage chosen in New edit</span></div>
+    <label>What's it for? (optional)</label><textarea id="qnotes" style="min-height:70px" placeholder="45s Instagram reel for the gym's new class. Punchy, end on the offer."></textarea>
+    <div class="grid g3" style="margin-top:10px"><div><label>Length (s)</label><input id="qlen" type="number" value="45"></div><div><label>Style for the build</label><select id="qstyle"></select></div><div style="align-self:end"><button class="btn gold" onclick="quickGo()">⚡ Suggest an edit</button></div></div>
+  </div>
+  <div class="card hide" id="qrun"><div class="row" style="justify-content:space-between"><b id="qstage">Starting…</b><button class="btn sm" id="qcancel">Cancel</button></div><div class="prog"><i id="qbar" style="width:0%"></i></div><div class="log" id="qlog" style="max-height:140px"></div></div>
+  <div id="qres"></div>
 </section>
 
 <!-- FOOTAGE -->
@@ -208,7 +247,7 @@ async function browse(p){S.cwd=p;const items=await api('ls?path='+encodeURICompo
    :`<div class="f"><input type="checkbox" ${S.files.has(i.path)?'checked':''} onclick="tog(event,'${esc(i.path)}')"><span class="n">${esc(i.name)}</span><span class="m">${i.size_mb} MB</span></div>`).join('');}
 function tog(e,p){e.stopPropagation();e.target.checked?S.files.add(p):S.files.delete(p);S.folder=null;srcinfo();}
 function useFolder(){if(S.cwd){S.folder=S.cwd;S.files.clear();srcinfo();browse(S.cwd);}}
-function srcinfo(){$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
+function srcinfo(){if($('#qsrc'))$('#qsrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
 async function pickFolder(){const r=await api('pick',{kind:'folder',prompt:'Choose the footage folder'});if(r[0]){S.folder=r[0].replace(/\/$/,'');S.files.clear();srcinfo();browse(S.folder);}}
 async function pickFiles(){const r=await api('pick',{kind:'file',prompt:'Choose clips'});r.forEach(p=>S.files.add(p));S.folder=null;srcinfo();}
 async function pickBrief(){const r=await api('pick',{kind:'file',prompt:'Choose the client brief'});if(r[0])$('#brief').value=r[0];}
@@ -224,6 +263,7 @@ $('#lenp').onchange=e=>$('#lenc').classList.toggle('hide',e.target.value!=='c');
 async function loadStyles(){S.styles=await api('styles');
   const card=s=>`<div class="style ${s.id===S.style?'on':''}" data-id="${esc(s.id)}"><b>${esc(s.name)}<span class="tag">${esc(s.kind)}</span></b><p>${esc(s.description||'')}</p></div>`;
   $('#stylepick').innerHTML=S.styles.map(card).join('');$$('#stylepick .style').forEach(e=>e.onclick=()=>{S.style=e.dataset.id;loadStyles();});
+  if($('#qstyle'))$('#qstyle').innerHTML=S.styles.filter(s=>s.kind!=='highlight').map(s=>`<option value="${esc(s.id)}" ${s.id==='talk-reel'?'selected':''}>${esc(s.name)}</option>`).join('');
   $('#stylelist').innerHTML=S.styles.map(card).join('');$$('#stylelist .style').forEach(e=>e.onclick=()=>editStyle(e.dataset.id));}
 function editStyle(id){const s=S.styles.find(x=>x.id===id)||{name:'New style',kind:'talk',rules:[],pacing:{avg_shot_s:2},captions:{enabled:true},hook:{enabled:true,seconds:2}};
   $('#styleedit').innerHTML=`<label>Name</label><input id="se-name" value="${esc(s.name)}">
@@ -266,8 +306,10 @@ async function startJob(){
     folder:S.folder||undefined,sources:[...S.files],style:S.style,formats:[...S.fmts],resolutions:res,fps:+$('#fps').value,
     length:curLen(),count:+$('#count').value||1,grade_from:$('#gradefrom').value||undefined,
     use_claude:$('#useai').checked,build_in_resolve:$('#resolve').checked,scope_check:$('#scope').checked,night:$('#night').checked,
+    ...subsSpec(),
     music:$('#mpath').value?{path:$('#mpath').value,start:+$('#mstart').value,fade_in:+$('#mfin').value,fade_out:+$('#mfout').value,level_db:+$('#mlvl').value}:undefined};
-  const {id}=await api('jobs',spec);$('#runbox').classList.remove('hide');$('#runres').innerHTML='';poll(id,'#runlog','#runres');}
+  const {id}=await api('jobs',spec);$('#runbox').classList.remove('hide');$('#runres').innerHTML='';
+  track(id,{bar:'#runbar',stage:'#runstage',log:'#runlog',cancel:'#runcancel',done:j=>{$('#runres').innerHTML=jobResult(j);}});}
 async function poll(id,logSel,resSel){const j=await api('jobs/'+id);$(logSel).textContent=j.log||'';$(logSel).scrollTop=1e9;
   if(j.state==='running'||j.state==='queued')return setTimeout(()=>poll(id,logSel,resSel),1200);
   if(resSel)$(resSel).innerHTML=jobResult(j);status();}
@@ -296,19 +338,26 @@ async function pickRef(){const r=await api('pick',{kind:'file',prompt:'Choose a 
   ${(res.sheets||[]).map(p=>`<img src="/api/image?path=${encodeURIComponent(p)}" style="width:100%;border-radius:8px;margin-top:8px">`).join('')}</div>`;loadStyles();}
 
 // ---------- jobs
-async function loadJobs(){const j=await api('jobs');$('#joblist').innerHTML=j.map(x=>`<div class="edit" style="cursor:pointer" onclick="openJob('${esc(x.id)}')"><div><b>${esc(x.name||x.id)}</b><div class="small muted">${esc(x.style)} · ${x.edits} edit(s)</div></div><span class="small v-${x.state==='done'?'good':x.state==='error'?'reject':'check'}">${x.state}</span></div>`).join('')||'<p class="muted">No edits yet.</p>';}
+async function loadJobs(){const j=await api('jobs');$('#joblist').innerHTML=j.map(x=>`<div class="edit" style="cursor:pointer" onclick="openJob('${esc(x.id)}')"><div><b>${esc(x.name||x.id)}</b><div class="small muted">${esc(x.style)} · ${x.edits} edit(s)</div></div><span class="small v-${x.state==='done'?'good':x.state==='error'?'reject':'check'}">${x.state==='running'?(x.progress||0)+'%':x.state}</span></div>`).join('')||'<p class="muted">No edits yet.</p>';}
 async function openJob(id){$$('nav button').forEach(x=>x.classList.toggle('on',x.dataset.p==='jobs'));$$('main section').forEach(s=>s.classList.add('hide'));$('#p-jobs').classList.remove('hide');loadJobs();
   const j=await api('jobs/'+id);const r=j.result||{};
-  $('#jobview').innerHTML=`<h2 style="margin-top:0">${esc(j.spec?.name||id)}</h2>${jobResult(j)}
+  const live=['running','queued'].includes(j.state);
+  $('#jobview').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(j.spec?.name||id)}</h2><div class="row">
+   ${r.out_dir?`<button class="btn sm" onclick="api('reveal',{path:'${esc(r.out_dir)}'})">Show in Finder</button>`:''}
+   ${live?`<button class="btn sm" id="jvcancel">Cancel</button>`:`<button class="btn sm" onclick="delJob('${esc(id)}')">Delete</button>`}</div></div>
+   ${live?`<div class="prog"><i id="jvbar" style="width:${j.progress||0}%"></i></div><div class="small muted" id="jvstage">${esc(j.stage||j.state)}</div>`:''}
+   ${jobResult(j)}
   <h2>Notes for a new version</h2><select id="rv-edit">${(r.edits||[]).map(e=>`<option>${esc(e.name)}</option>`).join('')}</select>
   <textarea id="rv-notes" style="margin-top:8px" placeholder="Tighter start, drop the second point, end on the line about press coverage."></textarea>
   <label class="row small" style="text-transform:none;letter-spacing:0;margin-top:8px"><input type="checkbox" id="rv-style"> Also save this note as a rule in the style</label>
   <div class="row" style="margin-top:10px"><button class="btn gold" onclick="revise('${esc(id)}')">Make new version</button><button class="btn sm" onclick="rebuild('${esc(id)}')">Rebuild in Resolve</button>
   <button class="btn sm" onclick="render('${esc(id)}','H264')">Queue H.264 renders</button><button class="btn sm" onclick="render('${esc(id)}','ProRes422HQ')">Queue ProRes 422 HQ</button></div>
-  <div class="log hide" id="rv-log" style="margin-top:12px"></div><div id="rv-res"></div><h2>Log</h2><div class="log">${esc(j.log||'')}</div>`;}
+  <div class="log hide" id="rv-log" style="margin-top:12px"></div><div id="rv-res"></div><h2>Log</h2><div class="log" id="jvlog">${esc(j.log||'')}</div>`;
+  if(live)track(id,{bar:'#jvbar',stage:'#jvstage',log:'#jvlog',cancel:'#jvcancel',done:()=>openJob(id)});}
+async function delJob(id){if(!confirm('Delete this edit from the list? Timelines in Resolve and exported files are kept.'))return;const r=await api(`jobs/${id}/delete`,{});if(r.error)return alert(r.error);$('#jobview').innerHTML='<p class="muted">Deleted.</p>';loadJobs();}
 async function revise(id){const n=$('#rv-notes').value.trim();if(!n)return alert('Write your notes first.');
-  const {id:rid}=await api(`jobs/${id}/revise`,{edit:$('#rv-edit').value,notes:n,add_to_style:$('#rv-style').checked});$('#rv-log').classList.remove('hide');poll(rid,'#rv-log','#rv-res');}
-async function rebuild(id){const {id:rid}=await api(`jobs/${id}/build`,{});$('#rv-log').classList.remove('hide');poll(rid,'#rv-log','#rv-res');}
+  const {id:rid}=await api(`jobs/${id}/revise`,{edit:$('#rv-edit').value,notes:n,add_to_style:$('#rv-style').checked});$('#rv-log').classList.remove('hide');track(rid,{log:'#rv-log',done:j=>{$('#rv-res').innerHTML=jobResult(j);}});}
+async function rebuild(id){const {id:rid}=await api(`jobs/${id}/build`,{});$('#rv-log').classList.remove('hide');track(rid,{log:'#rv-log',done:j=>{$('#rv-res').innerHTML=jobResult(j);}});}
 async function render(id,codec){const r=await api(`jobs/${id}/render`,{codec});alert(r.error?r.error:`Queued ${r.jobs.length} render(s) in Resolve's Deliver page. Press Render All there when you're happy.`);}
 
 // ---------- settings
@@ -338,7 +387,58 @@ async function runUpd(path,body){const t=await api(path,body||{});let lg=$('#upd
   lg.classList.remove('hide');try{await waitTask(t.task,'#upd-log');}catch(e){lg.textContent+='\nRestarting… the app will reopen in a moment.';}}
 function doUpdate(){if(confirm('Install the update? Your styles, settings and edits are kept, and the current version is backed up.'))runUpd('update/install');}
 function doRollback(){const n=$('#bk').value;if(confirm('Roll back to '+n+'?'))runUpd('update/rollback',{name:n});}
-drawFmts();drives();loadStyles();status();setInterval(status,20000);checkUpdate();
+// ---------- subtitles
+S.subs='style';S.preset='gold-pop';S.presets=[];
+async function loadCaps(){S.presets=await api('caption_presets');drawCaps();}
+function capQS(id){const q=new URLSearchParams({id,fmt:[...S.fmts][0]||'9:16'});if($('#spos').value)q.set('pos',$('#spos').value);if($('#swords').value)q.set('words',$('#swords').value);
+  q.set('size',$('#ssize').value);q.set('upper',$('#supper').checked?'1':'0');q.set('accent',$('#sacc').value.slice(1));const f=[...S.files][0];if(f)q.set('bg',f);return q.toString();}
+function drawCaps(){$$('#subsmode .chip').forEach(c=>{c.classList.toggle('on',c.dataset.v===S.subs);c.onclick=()=>{S.subs=c.dataset.v;drawCaps();}});
+  $('#subsopts').style.opacity=S.subs==='off'?.35:1;
+  $('#caps').innerHTML=S.presets.map(p=>`<div class="cap ${p.id===S.preset?'on':''}" data-id="${p.id}" title="${esc(p.about)}"><img loading="lazy" src="/api/caption_preview?id=${p.id}&fmt=9:16"><div>${esc(p.name)}</div></div>`).join('');
+  $$('#caps .cap').forEach(c=>c.onclick=()=>{S.preset=c.dataset.id;const pr=S.presets.find(x=>x.id===S.preset);if(pr){$('#sacc').value=pr.accent.toLowerCase();$('#supper').checked=pr.upper;}drawCaps();});
+  $('#capprev').src='/api/caption_preview?'+capQS(S.preset);}
+['#spos','#swords','#ssize','#supper','#sacc'].forEach(id=>$(id).addEventListener('change',()=>{$('#capprev').src='/api/caption_preview?'+capQS(S.preset);}));
+function subsSpec(){return {subs:S.subs,subs_preset:S.preset,subs_position:$('#spos').value||undefined,subs_words:$('#swords').value?+$('#swords').value:undefined,
+  subs_size:+$('#ssize').value,subs_upper:$('#supper').checked,subs_accent:$('#sacc').value,subs_burn:$('#sburn').checked};}
+
+// ---------- progress / cancel
+async function track(id,o){const j=await api('jobs/'+id);const bar=$(o.bar),st=$(o.stage);
+  if(bar)bar.style.width=(j.progress||0)+'%';if(st)st.textContent=j.queue_pos?`Waiting in queue (position ${j.queue_pos})`:(j.stage||j.state);
+  if(o.log){$(o.log).textContent=j.log||'';$(o.log).scrollTop=1e9;}if(o.cancel){$(o.cancel).onclick=async()=>{if(confirm('Cancel this edit?'))await api(`jobs/${id}/cancel`,{});};$(o.cancel).style.display='';}
+  if(['running','queued'].includes(j.state))return setTimeout(()=>track(id,o),1000);
+  if(o.cancel)$(o.cancel).style.display='none';if(st)st.textContent=j.state==='done'?'Done ✓':j.state==='cancelled'?'Cancelled':'Failed';o.done&&o.done(j);status();}
+
+// ---------- quick suggest
+async function quickGo(){let paths=[...S.files];const body={notes:$('#qnotes').value,length:+$('#qlen').value||45,formats:[...S.fmts]};
+  if(paths.length)body.paths=paths;else if(S.folder)body.folder=S.folder;else return alert('Choose a folder or clips first.');
+  $('#qrun').classList.remove('hide');$('#qres').innerHTML='';const {id}=await api('quick',body);
+  track(id,{bar:'#qbar',stage:'#qstage',log:'#qlog',cancel:'#qcancel',done:j=>{if(j.state==='done'){S.q=j.result;drawQuick();}else if(j.result&&j.result.error)$('#qres').innerHTML=`<p class="v-reject">${esc(j.result.error)}</p>`;}});}
+function drawQuick(){const r=S.q,g=r.suggestion;const segs=g.segments||[];
+  $('#qres').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(g.title||'Suggested edit')}</h2><span class="muted small">~${g.est_seconds}s · ${segs.length} parts</span></div>
+  <p class="muted">${esc(g.summary||'')}</p><label>Hook card</label><input id="qhook" value="${esc(g.hook||'')}">
+  <h2>The edit</h2>${segs.map((x,i)=>`<div class="seg"><input type="checkbox" data-i="${i}" ${x.off?'':'checked'}><div><div class="t">${esc(x.text||'')}</div><div class="m">${esc(x.name||'')} · ${x.seconds||'?'}s · ${esc(x.why||'')}</div></div>
+   <div class="row"><button class="btn sm" onclick="qmove(${i},-1)">↑</button><button class="btn sm" onclick="qmove(${i},1)">↓</button></div></div>`).join('')}
+  ${(g.broll||[]).length?`<h2>B-roll cutaways</h2>${g.broll.map(b=>`<div class="small">Over part ${b.over_segment+1}: ${esc((r.broll.find(x=>x.id==b.clip)||r.clips.find(x=>x.id==b.clip)||{}).name||'clip '+b.clip)} for ${b.seconds}s</div>`).join('')}`:''}
+  ${(g.alternatives||[]).length?`<h2>Other edits it could make</h2>${g.alternatives.map(a=>`<div class="edit"><span class="small">${esc(a)}</span><button class="btn sm" onclick="$('#qnotes').value=this.dataset.a;quickGo()" data-a="${esc(a)}">Try this</button></div>`).join('')}`:''}
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="quickBuild()">Build this in Resolve →</button><span class="small muted">Uses the format, frame rate, subtitles and grade settings from New edit.</span></div></div>`;
+  $$('#qres .seg input').forEach(c=>c.onchange=()=>{segs[+c.dataset.i].off=!c.checked;});}
+function qmove(i,d){const s=S.q.suggestion.segments,j=i+d;if(j<0||j>=s.length)return;[s[i],s[j]]=[s[j],s[i]];drawQuick();}
+async function quickBuild(){const q=JSON.parse(JSON.stringify(S.q));q.suggestion.hook=$('#qhook').value;q.suggestion.segments=q.suggestion.segments.filter(x=>!x.off);
+  const res={};$$('.res').forEach(s=>res[s.dataset.f]=s.value.split(',').map(Number));
+  const spec={name:q.suggestion.title,quick:q,style:$('#qstyle').value||'talk-reel',formats:[...S.fmts],resolutions:res,fps:+$('#fps').value,
+    sources:q.clips.map(c=>c.path),length:+$('#qlen').value,grade_from:$('#gradefrom').value||undefined,build_in_resolve:true,scope_check:$('#scope').checked,...subsSpec()};
+  const {id}=await api('jobs',spec);openJob(id);}
+
+// ---------- remember last settings
+async function restoreLast(){const l=await api('lastjob');if(!l||!l.formats)return;S.fmts=new Set(l.formats);drawFmts();
+  if(l.fps)$('#fps').value=String(l.fps);if(l.style)S.style=l.style;if(l.count)$('#count').value=l.count;
+  if(l.length){const o=[...$('#lenp').options].find(o=>+o.value===l.length);if(o)$('#lenp').value=o.value;else{$('#lenp').value='c';$('#lenc').classList.remove('hide');$('#lenc').value=l.length;}}
+  if(l.subs)S.subs=l.subs;if(l.subs_preset)S.preset=l.subs_preset;if(l.subs_position)$('#spos').value=l.subs_position;if(l.subs_words)$('#swords').value=l.subs_words;
+  if(l.subs_size)$('#ssize').value=l.subs_size;if(l.subs_upper!=null)$('#supper').checked=l.subs_upper;if(l.subs_accent)$('#sacc').value=l.subs_accent;
+  if(l.subs_burn!=null)$('#sburn').checked=l.subs_burn;['useai','resolve','scope','night'].forEach(k=>{const m={useai:'use_claude',resolve:'build_in_resolve',scope:'scope_check',night:'night'}[k];if(l[m]!=null)$('#'+k).checked=l[m];});
+  loadStyles();drawCaps();}
+
+drawFmts();drives();loadStyles();status();setInterval(status,20000);checkUpdate();loadCaps().then(restoreLast);
 </script>
 </body>
 </html>

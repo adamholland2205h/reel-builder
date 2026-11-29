@@ -29,6 +29,8 @@ def retime(words, segments):
     out = []
     for sg in segments:
         for w in words:
+            if w.get("src") and sg.get("src") and w["src"] != sg["src"]:
+                continue
             mid = (w["s"] + w["e"]) / 2
             if sg["src_in"] <= mid < sg["src_out"]:
                 s = sg["rec_in"] + max(w["s"], sg["src_in"]) - sg["src_in"]

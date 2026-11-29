@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import brain, captions, judge, music, transcribe, vision_mac
+from . import brain, caption_styles, captions, control, judge, music, transcribe, vision_mac
 from .config import CACHE_DIR, load_settings
 from .media import probe
 
@@ -152,7 +152,9 @@ def plan_talk(job, style, log):
     src = job["sources"][0]
     info = probe(src)
     log(f"Source: {info['name']} {info.get('width')}x{info.get('height')} {info.get('fps')}fps {info['duration']:.0f}s")
+    control.progress(10, "Transcribing (Whisper)")
     tr = transcribe.transcribe(src, progress=log)
+    control.progress(40, "Picking moments (Claude)")
     log(f"Transcript: {len(tr['words'])} words, {len(tr['sentences'])} sentences")
     length = float(job.get("length", 45))
     prompt = TALK_PROMPT.format(
@@ -189,6 +191,7 @@ def review_clips(cands, style, notes, log, batch=8):
         grp = [c for c in cands[i:i + batch] if c.get("sheet")]
         if not grp:
             continue
+        control.progress(42 + 18 * i / max(len(cands), 1), "Claude reviewing clips")
         log(f"Claude reviewing clips {i + 1}-{i + len(grp)} of {len(cands)}…")
         try:
             ans = brain.ask(REVIEW_PROMPT.format(style_name=style["name"], notes=notes or "none",
@@ -206,6 +209,7 @@ def plan_highlight(job, style, log):
     log(f"Judging {len(files)} clips locally…")
     results = []
     for n, f in enumerate(files, 1):
+        control.progress(5 + 35 * n / max(len(files), 1), f"Judging clip {n}/{len(files)}")
         try:
             r = judge.analyse(f)
             results.append(r)
@@ -352,6 +356,7 @@ def finish(plan, job, style, log):
     cap = style.get("captions", {})
     hook = style.get("hook", {})
     built = []
+    control.progress(70, "Captions, reframe and music")
     for reel in plan["reels"]:
         # record times for talk reels (highlight already has them)
         t = 0.0
@@ -365,11 +370,28 @@ def finish(plan, job, style, log):
             t = sg["rec_out"]
         total = reel["segments"][-1]["rec_out"] if reel["segments"] else 0
         reel["duration"] = round(total, 3)
+        # B-roll cutaways (Quick suggest): placed over the start of their segment on V2
+        ovs = []
+        for ov in reel.get("overlays", []) or []:
+            idx = [i for i, k in enumerate(reel.get("seg_index", [])) if k == ov["over"]]
+            if not idx:
+                continue
+            a = reel["segments"][idx[0]]["rec_in"]
+            b = reel["segments"][idx[-1]]["rec_out"]
+            d = max(0.5, min(ov["seconds"], b - a, ov["duration"]))
+            s_in = max(0.0, ov["duration"] / 2 - d / 2)
+            ovs.append({"src": ov["src"], "src_in": round(s_in, 3), "src_out": round(s_in + d, 3),
+                        "rec_in": round(a + 0.4 if b - a > d + 0.4 else a, 3), "speed": 1.0})
+        for o in ovs:
+            o["rec_out"] = round(o["rec_in"] + (o["src_out"] - o["src_in"]), 3)
+        reel["overlays_planned"] = ovs
         info_cache = {}
         for fmt in fmts:
             tw, th = job_res(job, fmt)
             r2 = json.loads(json.dumps(reel))
             r2["format"], r2["width"], r2["height"], r2["fps"] = fmt, tw, th, tl_fps
+            for o in r2.get("overlays_planned", []):
+                o["src_fps"] = info_cache.setdefault(o["src"], probe(o["src"])).get("fps") or tl_fps
             r2["timeline_name"] = f"{reel['name']}_{fmt.replace(':', 'x')}"
             for k, sg in enumerate(r2["segments"]):
                 info = info_cache.setdefault(sg["src"], probe(sg["src"]))
@@ -385,18 +407,28 @@ def finish(plan, job, style, log):
                 sg["face"] = face
                 sg.update(reframe(face, info.get("width", tw), info.get("height", th), tw, th, zoom,
                                   fr.get("eye_line", 0.36)))
-            # captions
-            if cap.get("enabled") and plan.get("transcript"):
+            # captions (Whisper words re-timed onto the edit) -> SRT + styled transparent layer
+            subs_on, ccfg = caption_styles.resolve_style(job, style)
+            if subs_on and plan.get("transcript"):
                 words = captions.retime(plan["transcript"]["words"],
-                                        [{"src_in": s["src_in"], "src_out": s["src_out"], "rec_in": s["rec_in"]}
-                                         for s in r2["segments"]])
+                                        [{"src": s["src"], "src_in": s["src_in"], "src_out": s["src_out"],
+                                          "rec_in": s["rec_in"]} for s in r2["segments"]])
                 blocked = [(0, hook_s)] if hook_s else []
-                ch = captions.chunk(words, cap.get("max_words", 3), cap.get("max_chars", 18), blocked=blocked)
+                ch = captions.chunk(words, ccfg.get("max_words", 3), ccfg.get("max_chars", 18), blocked=blocked)
                 srt = outdir / f"{r2['timeline_name']}.srt"
-                srt.write_text(captions.to_srt(ch, cap.get("caption_upper", True)))
-                ass = outdir / f"{r2['timeline_name']}.ass"
-                ass.write_text(captions.to_ass(ch, tw, th, {**cap, "keywords": reel.get("keywords", [])}))
-                r2["srt"], r2["ass"] = str(srt), str(ass)
+                srt.write_text(captions.to_srt(ch, ccfg.get("upper", True)))
+                r2["srt"] = str(srt)
+                if ccfg.get("burn", True) and ch:
+                    ass = outdir / f"{r2['timeline_name']}.ass"
+                    ass.write_text(caption_styles.to_ass(ch, tw, th, ccfg, reel.get("keywords", [])))
+                    r2["ass"] = str(ass)
+                    control.progress(75, "Rendering captions layer")
+                    try:
+                        r2["captions_layer"] = caption_styles.render_layer(
+                            str(ass), str(outdir / f"{r2['timeline_name']}_captions.mov"), tw, th, tl_fps, total)
+                        log(f"Captions: {ccfg['name']} ({len(ch)} lines)")
+                    except Exception as e:
+                        log(f"Captions layer skipped ({e}); the SRT is still on the subtitle track")
             if hook_s:
                 r2["hook_card"] = {"text": reel["hook"], "s": 0, "e": hook_s}
             labels = [(sg["rec_in"], min(sg["rec_in"] + 1.6, sg["rec_out"] + 1.0, total), sg["time_label"])
