@@ -54,7 +54,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 <body>
 <div class="app">
 <nav>
-  <div class="brand">ADAMTE MEDIA<small>Reel Builder</small></div>
+  <div class="brand">ADAMTE MEDIA<small>Reel Builder <span id="ver"></span></small></div>
   <button data-p="new" class="on">＋ New edit</button>
   <button data-p="footage">▣ Footage &amp; clip judge</button>
   <button data-p="styles">✦ Edit styles</button>
@@ -195,7 +195,7 @@ async function status(){const s=await api('status');S.status=s;
   $('#stat').innerHTML=`<div><span class="dot ${s.brain.ok&&s.brain.verified!==false?'ok':''}"></span>Claude Code ${!s.brain.ok?'— not installed':s.brain.verified===false?'— sign in needed':'(Max plan)'}</div>
   <div><span class="dot ${s.resolve.ok?'ok':''}"></span>Resolve ${s.resolve.ok?esc(s.resolve.project||''):'— not open'}</div>
   <div><span class="dot ${s.whisper?'ok':''}"></span>Whisper ${esc(s.whisper||'missing')}</div>
-  <div><span class="dot ${s.apple_vision?'ok':''}"></span>Apple Vision ${s.apple_vision?'on':'off'}</div><div style="opacity:.6">v${s.version}</div>`;
+  <div><span class="dot ${s.apple_vision?'ok':''}"></span>Apple Vision ${s.apple_vision?'on':'off'}</div><div style="opacity:.6">v${s.version}</div>`;$('#ver').textContent='v'+s.version;
   const g=$('#gradefrom'),cur=g.value;g.innerHTML='<option value="">— none (leave ungraded) —</option>'+(s.resolve.timelines||[]).map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');}
 
 // ---------- footage browser
@@ -329,7 +329,9 @@ async function drawUpdSettings(){const u=await api('update/check');const el=$('#
 async function saveSettings(){await api('settings',{whisper_model:$('#s-wm').value,language:$('#s-lang').value,claude_model:$('#s-cm').value,dialogue_gain_db:+$('#s-gain').value,
   voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,claude_cli:$('#s-cli').value});status();alert('Saved');}
 
-async function checkUpdate(){const u=await api('update/check');if(!u.available)return;const b=$('#updbar');b.classList.remove('hide');
+async function checkUpdate(){let u;try{u=await api('update/check');}catch(e){u={ok:false,message:String(e)};}const b=$('#updbar');
+  if(!u.ok){b.classList.remove('hide');b.innerHTML=`<div class="small"><b style="color:var(--warn)">Couldn't check for updates</b> <span class="muted">${esc(u.message||'')}</span></div><button class="btn sm" onclick="checkUpdate()">Try again</button>`;return;}
+  if(!u.available){b.classList.add('hide');return;}b.classList.remove('hide');
   b.innerHTML=`<div><b style="color:var(--gold)">Update available: ${esc(u.latest)}</b> <span class="muted small">(you have ${esc(u.current)})</span>
   <div class="small">${(u.notes||[]).map(esc).join(' · ')}</div></div><div class="row"><button class="btn gold sm" onclick="doUpdate()">Install update</button><button class="btn sm" onclick="this.closest('#updbar').classList.add('hide')">Later</button></div>`;}
 async function runUpd(path,body){const t=await api(path,body||{});let lg=$('#upd-log');if(!lg){$('#updbar').insertAdjacentHTML('beforeend','<div class="log" id="upd-log" style="margin-top:8px"></div>');lg=$('#upd-log');}

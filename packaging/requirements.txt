@@ -7,3 +7,4 @@ pyobjc-framework-Vision
 pyobjc-framework-Quartz
 mlx-whisper
 faster-whisper
+certifi

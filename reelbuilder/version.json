@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "notes": [
-    "New style: Day in the life (flash-forward hook, morning-to-night order, time-of-day labels, natural sound)",
-    "Opens Resolve automatically if it's closed",
-    "Better shake detection: people moving in frame no longer count as camera shake"
+    "Update checker works on every Mac Python setup and shows an error instead of staying silent",
+    "Version number shown under the logo",
+    "Includes 1.1: Day in the life style, auto-open Resolve, better shake detection"
   ]
 }

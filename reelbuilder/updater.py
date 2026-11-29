@@ -31,9 +31,24 @@ def _vtuple(v):
 
 
 def _get(url, timeout=20):
+    """HTTPS GET that works on any Mac Python: certifi if present, else the system curl."""
     req = urllib.request.Request(url, headers={"User-Agent": "ReelBuilder/" + VERSION, "Cache-Control": "no-cache"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    try:
+        import ssl
+        ctx = None
+        try:
+            import certifi
+            ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            ctx = ssl.create_default_context()
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            return r.read()
+    except Exception as first:
+        r = subprocess.run(["/usr/bin/curl", "-fsSL", "--max-time", str(timeout), "-H", "Cache-Control: no-cache", url],
+                           capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            return r.stdout
+        raise RuntimeError(f"{first}; curl: {r.stderr.decode(errors='ignore').strip()[:200]}")
 
 
 def check():
