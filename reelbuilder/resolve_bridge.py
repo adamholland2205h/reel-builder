@@ -405,24 +405,66 @@ def scope_check_timelines(names, log, night=False):
     return out
 
 
-def queue_renders(names, out_dir, codec="H264", log=print):
+def _pick_codec(project, want):
+    """Find Resolve's codec name for H.265 / H.264 / ProRes on this Mac."""
+    fmt = "mov" if want.startswith("ProRes") else "mp4"
+    try:
+        codecs = project.GetRenderCodecs(fmt) or {}
+    except Exception:
+        codecs = {}
+    names = list(codecs.values())
+    if want == "H265":
+        for n in names:
+            if "265" in n or "hevc" in n.lower():
+                return fmt, n
+        return fmt, "H265"
+    if want == "H264":
+        for n in names:
+            if "264" in n:
+                return fmt, n
+        return fmt, "H264"
+    return fmt, want
+
+
+def _bitrate(w, h):
+    """kbps: high enough that Instagram/TikTok's own re-encode starts from a clean file."""
+    px = w * h
+    if px <= 1080 * 1920:
+        return 30000
+    if px <= 1440 * 2560:
+        return 50000
+    return 80000
+
+
+def queue_renders(names, out_dir, codec="H265", log=print, start=False):
+    """H.265 (10-bit Main10, Rec.709 tags) is the standard delivery; ProRes 422 HQ for masters."""
     r = connect()
     project = r.GetProjectManager().GetCurrentProject()
     jobs = []
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
     for i in range(1, project.GetTimelineCount() + 1):
         tl = project.GetTimelineByIndex(i)
         if tl.GetName() not in names:
             continue
         project.SetCurrentTimeline(tl)
-        if codec == "ProRes422HQ":
-            project.SetCurrentRenderFormatAndCodec("mov", "ProRes422HQ")
-        else:
-            project.SetCurrentRenderFormatAndCodec("mp4", "H264")
-        project.SetRenderSettings({"SelectAllFrames": True, "TargetDir": out_dir, "CustomName": tl.GetName(),
-                                   "FormatWidth": int(tl_get(tl, "timelineResolutionWidth", 1080)),
-                                   "FormatHeight": int(tl_get(tl, "timelineResolutionHeight", 1920)),
-                                   "ExportSubtitle": False, **grading.RENDER_TAGS})
+        fmt, cname = _pick_codec(project, codec)
+        project.SetCurrentRenderFormatAndCodec(fmt, cname)
+        w = int(tl_get(tl, "timelineResolutionWidth", 1080))
+        h = int(tl_get(tl, "timelineResolutionHeight", 1920))
+        st = {"SelectAllFrames": True, "TargetDir": out_dir, "CustomName": tl.GetName(),
+              "FormatWidth": w, "FormatHeight": h, "ExportVideo": True, "ExportAudio": True,
+              "ExportSubtitle": False, **grading.RENDER_TAGS}
+        if codec == "H265":
+            st.update({"EncodingProfile": "Main10", "VideoQuality": _bitrate(w, h), "NetworkOptimization": True,
+                       "AudioCodec": "aac", "AudioSampleRate": 48000})
+        elif codec == "H264":
+            st.update({"VideoQuality": _bitrate(w, h), "NetworkOptimization": True, "AudioCodec": "aac"})
+        project.SetRenderSettings(st)
         jid = project.AddRenderJob()
-        jobs.append(jid)
-        log(f"Queued render for {tl.GetName()} (not started)")
+        if jid:
+            jobs.append(jid)
+            log(f"Queued {codec} render: {tl.GetName()} ({w}x{h})")
+    if start and jobs:
+        project.StartRendering(jobs, False)
+        log(f"Rendering {len(jobs)} file(s) to {out_dir}")
     return jobs

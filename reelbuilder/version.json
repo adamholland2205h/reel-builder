@@ -1,7 +1,8 @@
 {
-  "version": "1.2.1",
+  "version": "1.3.0",
   "notes": [
-    "Updates now install reliably (app code lives in your Library folder, which macOS lets the app update)",
-    "Includes everything in 1.2: subtitle styles, Quick suggest, cancel, queue, progress, notifications"
+    "Every edit now gets an H.265 export queued automatically (10-bit, Rec.709 tags, high bitrate)",
+    "Export H.265 now button renders straight away; ProRes 422 HQ master still available",
+    "Settings option: render H.265 automatically after building"
   ]
 }

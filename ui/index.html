@@ -351,14 +351,14 @@ async function openJob(id){$$('nav button').forEach(x=>x.classList.toggle('on',x
   <textarea id="rv-notes" style="margin-top:8px" placeholder="Tighter start, drop the second point, end on the line about press coverage."></textarea>
   <label class="row small" style="text-transform:none;letter-spacing:0;margin-top:8px"><input type="checkbox" id="rv-style"> Also save this note as a rule in the style</label>
   <div class="row" style="margin-top:10px"><button class="btn gold" onclick="revise('${esc(id)}')">Make new version</button><button class="btn sm" onclick="rebuild('${esc(id)}')">Rebuild in Resolve</button>
-  <button class="btn sm" onclick="render('${esc(id)}','H264')">Queue H.264 renders</button><button class="btn sm" onclick="render('${esc(id)}','ProRes422HQ')">Queue ProRes 422 HQ</button></div>
+  <button class="btn sm" onclick="render('${esc(id)}','H265',true)">Export H.265 now</button><button class="btn sm" onclick="render('${esc(id)}','ProRes422HQ',false)">Queue ProRes 422 HQ master</button></div>
   <div class="log hide" id="rv-log" style="margin-top:12px"></div><div id="rv-res"></div><h2>Log</h2><div class="log" id="jvlog">${esc(j.log||'')}</div>`;
   if(live)track(id,{bar:'#jvbar',stage:'#jvstage',log:'#jvlog',cancel:'#jvcancel',done:()=>openJob(id)});}
 async function delJob(id){if(!confirm('Delete this edit from the list? Timelines in Resolve and exported files are kept.'))return;const r=await api(`jobs/${id}/delete`,{});if(r.error)return alert(r.error);$('#jobview').innerHTML='<p class="muted">Deleted.</p>';loadJobs();}
 async function revise(id){const n=$('#rv-notes').value.trim();if(!n)return alert('Write your notes first.');
   const {id:rid}=await api(`jobs/${id}/revise`,{edit:$('#rv-edit').value,notes:n,add_to_style:$('#rv-style').checked});$('#rv-log').classList.remove('hide');track(rid,{log:'#rv-log',done:j=>{$('#rv-res').innerHTML=jobResult(j);}});}
 async function rebuild(id){const {id:rid}=await api(`jobs/${id}/build`,{});$('#rv-log').classList.remove('hide');track(rid,{log:'#rv-log',done:j=>{$('#rv-res').innerHTML=jobResult(j);}});}
-async function render(id,codec){const r=await api(`jobs/${id}/render`,{codec});alert(r.error?r.error:`Queued ${r.jobs.length} render(s) in Resolve's Deliver page. Press Render All there when you're happy.`);}
+async function render(id,codec,start){const r=await api(`jobs/${id}/render`,{codec,start});alert(r.error?r.error:start?`Rendering ${r.jobs.length} H.265 file(s) in Resolve now.`:`Queued ${r.jobs.length} ProRes render(s) in Resolve's Deliver page. Press Render All there when you're happy.`);}
 
 // ---------- settings
 async function loadSettings(){const s=await api('settings');const st=S.status||await api('status');
@@ -367,6 +367,7 @@ async function loadSettings(){const s=await api('settings');const st=S.status||a
   <div class="grid g3"><div><label>Whisper model</label><select id="s-wm">${['large-v3-turbo','large-v3','medium','small'].map(m=>`<option ${m===s.whisper_model?'selected':''}>${m}</option>`).join('')}</select></div>
   <div><label>Language</label><input id="s-lang" value="${esc(s.language)}"></div><div><label>Claude model (blank = default)</label><input id="s-cm" value="${esc(s.claude_model)}" placeholder="e.g. sonnet"></div>
   <div><label>Dialogue gain (dB)</label><input id="s-gain" type="number" step="0.5" value="${s.dialogue_gain_db}"></div><div><label>Voice isolation (max 28)</label><input id="s-vi" type="number" min="0" max="28" value="${s.voice_isolation}"></div>
+  <div><label>After building</label><select id="s-ar"><option value="0" ${s.auto_render?'':'selected'}>Queue H.265 (I press Render)</option><option value="1" ${s.auto_render?'selected':''}>Render H.265 straight away</option></select></div>
   <div><label>Music loudness (LUFS)</label><input id="s-lufs" type="number" step="0.5" value="${s.music_lufs}"></div><div><label>Claude Code path (optional)</label><input id="s-cli" value="${esc(s.claude_cli)}"></div></div>
   <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveSettings()">Save</button></div>
   <h2>Updates</h2><div id="upd-set" class="small muted">Checking…</div>`;drawUpdSettings();}
@@ -376,7 +377,7 @@ async function drawUpdSettings(){const u=await api('update/check');const el=$('#
   ${(u.backups||[]).length?`<select id="bk" style="width:auto">${u.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select><button class="btn sm" onclick="doRollback()">Roll back to this</button>`:''}</div>
   <div class="log hide" id="upd-log" style="margin-top:10px"></div>`;}
 async function saveSettings(){await api('settings',{whisper_model:$('#s-wm').value,language:$('#s-lang').value,claude_model:$('#s-cm').value,dialogue_gain_db:+$('#s-gain').value,
-  voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,claude_cli:$('#s-cli').value});status();alert('Saved');}
+  voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,auto_render:$('#s-ar').value==='1',claude_cli:$('#s-cli').value});status();alert('Saved');}
 
 async function checkUpdate(){let u;try{u=await api('update/check');}catch(e){u={ok:false,message:String(e)};}const b=$('#updbar');
   if(!u.ok){b.classList.remove('hide');b.innerHTML=`<div class="small"><b style="color:var(--warn)">Couldn't check for updates</b> <span class="muted">${esc(u.message||'')}</span></div><button class="btn sm" onclick="checkUpdate()">Try again</button>`;return;}

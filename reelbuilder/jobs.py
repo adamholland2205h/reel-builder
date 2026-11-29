@@ -16,7 +16,7 @@ import shutil
 import subprocess
 
 from . import brain, control, judge, media, planner, quick, resolve_bridge, styles, transcribe
-from .config import JOBS_DIR
+from .config import JOBS_DIR, load_settings
 
 RUNNING = {}
 QUEUE = queue.Queue()
@@ -193,6 +193,12 @@ class Job:
                     control.progress(88, "Building in Resolve")
                     names = resolve_bridge.build(built, sp, self.log)
                     self.result["timelines"] = names
+                    try:   # H.265 is always queued for every edit
+                        out = str(Path(sp["out_dir"]))
+                        self.result["renders"] = resolve_bridge.queue_renders(
+                            names, out, "H265", self.log, start=bool(sp.get("auto_render", load_settings().get("auto_render"))))
+                    except Exception as e:
+                        self.log(f"Couldn't queue the H.265 render: {e}")
                     if sp.get("scope_check", True):
                         try:
                             self.result["scopes"] = resolve_bridge.scope_check_timelines(

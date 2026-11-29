@@ -228,7 +228,8 @@ class H(BaseHTTPRequestHandler):
                 jd = jobs.get(p.split("/")[1])
                 names = jd.get("result", {}).get("timelines", [])
                 out = jd.get("result", {}).get("out_dir") or str(config.SUPPORT / "renders")
-                return self._send(200, {"jobs": resolve_bridge.queue_renders(names, out, b.get("codec", "H264"))})
+                return self._send(200, {"jobs": resolve_bridge.queue_renders(names, out, b.get("codec", "H265"),
+                                                                             start=bool(b.get("start")))})
             if p == "settings":
                 return self._send(200, config.save_settings(b))
             if p == "update/install":
