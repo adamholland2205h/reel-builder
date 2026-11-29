@@ -1,0 +1,9 @@
+numpy
+opencv-python-headless
+pillow
+pypdf
+pywebview
+pyobjc-framework-Vision
+pyobjc-framework-Quartz
+mlx-whisper
+faster-whisper

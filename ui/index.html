@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Builder</title>
+<style>
+:root{--bg:#0b0b0c;--panel:#141416;--panel2:#1b1b1e;--line:#2a2a2e;--text:#f2efe6;--mut:#9b978c;--gold:#d4af37;--gold2:#f0cf68;--ok:#5fbf77;--warn:#e7b443;--bad:#e2604f;--r:10px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}
+a{color:var(--gold)}
+.app{display:grid;grid-template-columns:210px 1fr;height:100vh}
+nav{background:#070708;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;letter-spacing:.14em;font-size:13px;color:var(--gold);padding:4px 10px 18px}
+.brand small{display:block;color:var(--mut);letter-spacing:.04em;font-weight:400;font-size:11px;margin-top:2px}
+nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px;color:var(--mut);display:flex;gap:10px;align-items:center}
+nav button.on,nav button:hover{background:var(--panel2);color:var(--text)}nav button.on{box-shadow:inset 2px 0 0 var(--gold)}
+.stat{margin-top:auto;font-size:12px;color:var(--mut);padding:10px;border-top:1px solid var(--line);display:grid;gap:5px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--bad)}.dot.ok{background:var(--ok)}
+main{overflow:auto;padding:26px 32px 60px}
+h1{font-size:22px;margin:0 0 4px;font-weight:600}h2{font-size:15px;margin:22px 0 10px;color:var(--gold);font-weight:600;letter-spacing:.02em}
+.sub{color:var(--mut);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:14px}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+label{display:block;font-size:12px;color:var(--mut);margin:0 0 6px;text-transform:uppercase;letter-spacing:.06em}
+input,select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font:inherit}
+textarea{min-height:110px;resize:vertical}input:focus,select:focus,textarea:focus{outline:none;border-color:var(--gold)}
+input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:auto;accent-color:var(--gold)}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:500}
+.btn:hover{border-color:var(--gold)}.btn.gold{background:var(--gold);color:#111;border-color:var(--gold)}.btn.gold:hover{background:var(--gold2)}
+.btn.sm{padding:5px 10px;font-size:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{cursor:pointer;padding:7px 13px;border-radius:999px;border:1px solid var(--line);color:var(--mut);user-select:none}
+.chip.on{border-color:var(--gold);color:var(--gold);background:rgba(212,175,55,.08)}
+.styles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.style{cursor:pointer;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.style.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.style b{display:block;margin-bottom:4px}.style p{margin:0;color:var(--mut);font-size:12px}
+.tag{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);border:1px solid rgba(212,175,55,.4);border-radius:4px;padding:1px 5px;margin-left:6px}
+.files{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.f{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer}.f:hover{background:var(--panel2)}
+.f .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.f .m{color:var(--mut);font-size:12px}
+.log{background:#050506;border:1px solid var(--line);border-radius:8px;padding:12px;font:12px/1.55 ui-monospace,Menlo,monospace;color:#cfcab9;max-height:340px;overflow:auto;white-space:pre-wrap}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.clip{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.clip img{width:100%;display:block;aspect-ratio:16/6.4;object-fit:cover;background:#000}.clip .b{padding:10px 12px}
+.score{font-weight:700;font-size:18px}.v-good{color:var(--ok)}.v-check{color:var(--warn)}.v-reject{color:var(--bad)}
+.why{color:var(--mut);font-size:12px}.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--gold)}
+.edit{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.hide{display:none!important}.muted{color:var(--mut)}.small{font-size:12px}
+.wave{height:56px;display:flex;align-items:flex-end;gap:1px;margin:8px 0;cursor:pointer;position:relative}.wave i{flex:1;background:#3a3628}.wave i.sel{background:var(--gold)}
+.drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:26px;text-align:center;color:var(--mut);cursor:pointer}.drop:hover{border-color:var(--gold);color:var(--text)}
+.kv{display:grid;grid-template-columns:160px 1fr;gap:6px 14px;font-size:13px}.kv div:nth-child(odd){color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="app">
+<nav>
+  <div class="brand">ADAMTE MEDIA<small>Reel Builder</small></div>
+  <button data-p="new" class="on">＋ New edit</button>
+  <button data-p="footage">▣ Footage &amp; clip judge</button>
+  <button data-p="styles">✦ Edit styles</button>
+  <button data-p="learn">◎ Learn a style</button>
+  <button data-p="jobs">≡ Edits</button>
+  <button data-p="settings">⚙ Settings</button>
+  <div class="stat" id="stat">Checking…</div>
+</nav>
+<main>
+<div id="updbar" class="card hide" style="border-color:var(--gold);display:flex;justify-content:space-between;align-items:center;gap:12px"></div>
+
+<!-- NEW EDIT -->
+<section id="p-new">
+  <h1>New edit</h1><p class="sub">Point it at your footage, write the brief, pick a style. It builds new timelines in Resolve for you to check.</p>
+  <div class="card">
+    <h2 style="margin-top:0">1 · Footage</h2>
+    <div class="row" style="margin-bottom:10px">
+      <select id="drive" style="max-width:260px"></select>
+      <button class="btn sm" onclick="pickFolder()">Choose folder…</button>
+      <button class="btn sm" onclick="pickFiles()">Choose clips…</button>
+      <span class="muted small" id="srcinfo">No footage selected</span>
+    </div>
+    <div class="files" id="browser"></div>
+    <div class="row small muted" style="margin-top:8px">Tip: click a folder to open it, then “Use this folder”, or tick single clips. <button class="btn sm" onclick="useFolder()">Use this folder</button></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">2 · Brief</h2>
+    <div class="grid g2">
+      <div><label>Edit name</label><input id="jname" placeholder="Inked PR – March talk"></div>
+      <div><label>Client brief file (optional)</label><div class="row"><input id="brief" placeholder="PDF / Word / text" readonly><button class="btn sm" onclick="pickBrief()">Attach</button></div></div>
+    </div>
+    <div style="margin-top:12px"><label>Notes – tell it what you want</label>
+      <textarea id="notes" placeholder="3 reels from this talk. Value only, hook card first. R1 on why press releases fail, R2 on AI search. End each on a clear takeaway."></textarea></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">3 · Format, resolution, frame rate, length</h2>
+    <label>Formats (one timeline per format)</label>
+    <div class="chips" id="fmts"></div>
+    <div class="grid g4" style="margin-top:14px" id="resrow"></div>
+    <div class="grid g4" style="margin-top:14px">
+      <div><label>Frame rate</label><select id="fps"><option>23.976</option><option>24</option><option selected>25</option><option>29.97</option><option>30</option><option>50</option><option>59.94</option><option>60</option></select></div>
+      <div><label>Length (seconds)</label><select id="lenp"><option>15</option><option selected>30</option><option>45</option><option>60</option><option>90</option><option value="c">Custom…</option></select><input id="lenc" class="hide" type="number" min="5" placeholder="e.g. 38" style="margin-top:6px"></div>
+      <div><label>How many edits</label><input id="count" type="number" min="1" max="12" value="1"></div>
+      <div><label>Grade from timeline</label><select id="gradefrom"><option value="">— none —</option></select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">4 · Style</h2>
+    <div class="styles" id="stylepick"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">5 · Music (optional)</h2>
+    <div class="row"><input id="mpath" placeholder="Drop in an Epidemic Sound track" readonly style="flex:1"><button class="btn sm" onclick="pickMusic()">Choose track</button><button class="btn sm" onclick="clearMusic()">Clear</button></div>
+    <div id="mbox" class="hide">
+      <div class="small muted" id="minfo"></div>
+      <div class="wave" id="wave" title="Click to set the start point"></div>
+      <div class="grid g4">
+        <div><label>Start (s)</label><input id="mstart" type="number" step="0.01" value="-1"><div class="small muted">-1 = auto (best section)</div></div>
+        <div><label>Fade in (s)</label><input id="mfin" type="number" step="0.1" value="0"></div>
+        <div><label>Fade out (s)</label><input id="mfout" type="number" step="0.1" value="1.5"></div>
+        <div><label>Level (dB)</label><input id="mlvl" type="number" step="0.5" value="0"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="row small">
+        <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="useai" checked> Claude reviews shortlisted clips</label>
+        <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="resolve" checked> Build in Resolve</label>
+        <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="scope" checked> Scope-check the grade</label>
+        <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="night"> Night / club lighting</label>
+      </div>
+      <button class="btn gold" onclick="startJob()">Build edit →</button>
+    </div>
+  </div>
+  <div class="card hide" id="runbox"><h2 style="margin-top:0">Progress</h2><div class="log" id="runlog"></div><div id="runres"></div></div>
+</section>
+
+<!-- FOOTAGE -->
+<section id="p-footage" class="hide">
+  <h1>Footage &amp; clip judge</h1><p class="sub">Scores every clip locally (sharpness, shake, exposure, people, Apple aesthetics) using your reject rules. Free, nothing leaves the Mac.</p>
+  <div class="card row"><button class="btn" onclick="judgeFolder()">Judge the folder chosen in New edit</button><span class="muted small" id="jinfo"></span></div>
+  <div class="log hide" id="jlog"></div>
+  <div class="clips" id="clips" style="margin-top:14px"></div>
+</section>
+
+<!-- STYLES -->
+<section id="p-styles" class="hide">
+  <h1>Edit styles</h1><p class="sub">Your saved ways of editing. Pick one per job. Every rule is used in the brief to Claude and the local edit engine.</p>
+  <div class="grid g2">
+    <div class="card"><div class="styles" id="stylelist" style="grid-template-columns:1fr"></div><button class="btn sm" style="margin-top:12px" onclick="newStyle()">＋ New style</button></div>
+    <div class="card" id="styleedit"><p class="muted">Select a style to edit it.</p></div>
+  </div>
+</section>
+
+<!-- LEARN -->
+<section id="p-learn" class="hide">
+  <h1>Learn a style</h1><p class="sub">Drop in an edit someone else made. It measures the cuts, pace, beat sync, captions, framing and colour, then Claude writes it up as a reusable style.</p>
+  <div class="card">
+    <div class="drop" onclick="pickRef()">Choose a finished edit (MP4 / MOV)…</div>
+    <div class="grid g2" style="margin-top:12px"><div><label>Style name (optional)</label><input id="lname" placeholder="e.g. Gymshark promo"></div></div>
+  </div>
+  <div class="log hide" id="llog"></div>
+  <div id="lres"></div>
+</section>
+
+<!-- JOBS -->
+<section id="p-jobs" class="hide">
+  <h1>Edits</h1><p class="sub">Every edit you've built. Open one to send notes for a new version, rebuild it in Resolve or queue renders.</p>
+  <div class="grid g2"><div class="card" id="joblist"></div><div class="card" id="jobview"><p class="muted">Select an edit.</p></div></div>
+</section>
+
+<!-- SETTINGS -->
+<section id="p-settings" class="hide">
+  <h1>Settings</h1><p class="sub">Claude runs through Claude Code on your Max plan only. No API key, no extra billing.</p>
+  <div class="card" id="setbox"></div>
+</section>
+</main>
+</div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const api=async(p,b)=>{const r=await fetch('/api/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});return r.json()};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S={folder:null,cwd:null,files:new Set(),style:'talk-reel',styles:[],fmts:new Set(['9:16']),status:null,beats:null};
+const RES={'9:16':[[1080,1920],[2160,3840]],'16:9':[[1920,1080],[3840,2160]],'1:1':[[1080,1080],[2160,2160]],'4:5':[[1080,1350],[2160,2700]]};
+
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  $$('main section').forEach(s=>s.classList.add('hide'));$('#p-'+b.dataset.p).classList.remove('hide');
+  if(b.dataset.p==='jobs')loadJobs();if(b.dataset.p==='styles')loadStyles();if(b.dataset.p==='settings')loadSettings();});
+
+async function status(){const s=await api('status');S.status=s;
+  $('#stat').innerHTML=`<div><span class="dot ${s.brain.ok&&s.brain.verified!==false?'ok':''}"></span>Claude Code ${!s.brain.ok?'— not installed':s.brain.verified===false?'— sign in needed':'(Max plan)'}</div>
+  <div><span class="dot ${s.resolve.ok?'ok':''}"></span>Resolve ${s.resolve.ok?esc(s.resolve.project||''):'— not open'}</div>
+  <div><span class="dot ${s.whisper?'ok':''}"></span>Whisper ${esc(s.whisper||'missing')}</div>
+  <div><span class="dot ${s.apple_vision?'ok':''}"></span>Apple Vision ${s.apple_vision?'on':'off'}</div><div style="opacity:.6">v${s.version}</div>`;
+  const g=$('#gradefrom'),cur=g.value;g.innerHTML='<option value="">— none (leave ungraded) —</option>'+(s.resolve.timelines||[]).map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');}
+
+// ---------- footage browser
+async function drives(){const d=await api('drives');$('#drive').innerHTML='<option value="">Choose a drive…</option>'+d.map(x=>`<option value="${esc(x.path)}">${esc(x.name)} · ${x.free_gb} GB free</option>`).join('');}
+$('#drive').onchange=e=>{if(e.target.value)browse(e.target.value)};
+async function browse(p){S.cwd=p;const items=await api('ls?path='+encodeURIComponent(p));
+  const up=p.split('/').slice(0,-1).join('/')||'/';
+  $('#browser').innerHTML=`<div class="f" onclick="browse('${esc(up)}')"><span>↰</span><span class="n muted">${esc(p)}</span></div>`+items.map(i=>i.type==='dir'
+   ?`<div class="f" onclick="browse('${esc(i.path)}')"><span>▸</span><span class="n">${esc(i.name)}</span></div>`
+   :`<div class="f"><input type="checkbox" ${S.files.has(i.path)?'checked':''} onclick="tog(event,'${esc(i.path)}')"><span class="n">${esc(i.name)}</span><span class="m">${i.size_mb} MB</span></div>`).join('');}
+function tog(e,p){e.stopPropagation();e.target.checked?S.files.add(p):S.files.delete(p);S.folder=null;srcinfo();}
+function useFolder(){if(S.cwd){S.folder=S.cwd;S.files.clear();srcinfo();browse(S.cwd);}}
+function srcinfo(){$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
+async function pickFolder(){const r=await api('pick',{kind:'folder',prompt:'Choose the footage folder'});if(r[0]){S.folder=r[0].replace(/\/$/,'');S.files.clear();srcinfo();browse(S.folder);}}
+async function pickFiles(){const r=await api('pick',{kind:'file',prompt:'Choose clips'});r.forEach(p=>S.files.add(p));S.folder=null;srcinfo();}
+async function pickBrief(){const r=await api('pick',{kind:'file',prompt:'Choose the client brief'});if(r[0])$('#brief').value=r[0];}
+
+// ---------- formats
+function drawFmts(){$('#fmts').innerHTML=Object.keys(RES).map(f=>`<span class="chip ${S.fmts.has(f)?'on':''}" onclick="tf('${f}')">${f}</span>`).join('');
+  $('#resrow').innerHTML=[...S.fmts].map(f=>`<div><label>${f} resolution</label><select data-f="${f}" class="res">${RES[f].map(r=>`<option value="${r}">${r[0]}×${r[1]}</option>`).join('')}<option value="c">Custom…</option></select></div>`).join('');
+  $$('.res').forEach(s=>s.onchange=()=>{if(s.value==='c'){const v=prompt('Width x height, e.g. 1440x2560');if(v){const [w,h]=v.toLowerCase().split('x').map(Number);const o=new Option(`${w}×${h}`,[w,h]);s.add(o,0);s.value=o.value;}}});}
+function tf(f){S.fmts.has(f)?S.fmts.delete(f):S.fmts.add(f);if(!S.fmts.size)S.fmts.add('9:16');drawFmts();}
+$('#lenp').onchange=e=>$('#lenc').classList.toggle('hide',e.target.value!=='c');
+
+// ---------- styles
+async function loadStyles(){S.styles=await api('styles');
+  const card=s=>`<div class="style ${s.id===S.style?'on':''}" data-id="${esc(s.id)}"><b>${esc(s.name)}<span class="tag">${esc(s.kind)}</span></b><p>${esc(s.description||'')}</p></div>`;
+  $('#stylepick').innerHTML=S.styles.map(card).join('');$$('#stylepick .style').forEach(e=>e.onclick=()=>{S.style=e.dataset.id;loadStyles();});
+  $('#stylelist').innerHTML=S.styles.map(card).join('');$$('#stylelist .style').forEach(e=>e.onclick=()=>editStyle(e.dataset.id));}
+function editStyle(id){const s=S.styles.find(x=>x.id===id)||{name:'New style',kind:'talk',rules:[],pacing:{avg_shot_s:2},captions:{enabled:true},hook:{enabled:true,seconds:2}};
+  $('#styleedit').innerHTML=`<label>Name</label><input id="se-name" value="${esc(s.name)}">
+  <div class="grid g3" style="margin-top:10px"><div><label>Kind</label><select id="se-kind">${['talk','highlight','ad'].map(k=>`<option ${k===s.kind?'selected':''}>${k}</option>`).join('')}</select></div>
+  <div><label>Avg shot (s)</label><input id="se-avg" type="number" step="0.1" value="${s.pacing?.avg_shot_s??2}"></div>
+  <div><label>Cut on</label><select id="se-cut">${['pause','beat','downbeat'].map(k=>`<option ${k===(s.pacing?.cut_on)?'selected':''}>${k}</option>`).join('')}</select></div></div>
+  <div class="grid g3" style="margin-top:10px"><div><label>Captions</label><select id="se-cap"><option value="1" ${s.captions?.enabled?'selected':''}>On</option><option value="0" ${!s.captions?.enabled?'selected':''}>Off</option></select></div>
+  <div><label>Accent colour</label><input id="se-acc" type="color" value="${s.captions?.accent_colour||'#d4af37'}" style="height:38px;padding:3px"></div>
+  <div><label>Punch-in zoom</label><input id="se-zoom" type="number" step="0.05" value="${s.framing?.punch_in??1.2}"></div></div>
+  <label style="margin-top:12px">Description</label><input id="se-desc" value="${esc(s.description||'')}">
+  <label style="margin-top:12px">Rules (one per line)</label><textarea id="se-rules" style="min-height:200px">${esc((s.rules||[]).join('\n'))}</textarea>
+  <div class="row" style="margin-top:12px"><button class="btn gold" onclick="saveStyle('${esc(s.id||'')}')">Save style</button>${s.builtin?'':`<button class="btn sm" onclick="delStyle('${esc(s.id||'')}')">Delete</button>`}</div>`;}
+function newStyle(){editStyle('__new');}
+async function saveStyle(id){const s=S.styles.find(x=>x.id===id)||{};
+  const out={...s,id:id&&id!=='__new'?id:undefined,name:$('#se-name').value,kind:$('#se-kind').value,description:$('#se-desc').value,
+   rules:$('#se-rules').value.split('\n').map(x=>x.trim()).filter(Boolean),
+   pacing:{...(s.pacing||{}),avg_shot_s:+$('#se-avg').value,cut_on:$('#se-cut').value},
+   captions:{...(s.captions||{}),enabled:$('#se-cap').value==='1',accent_colour:$('#se-acc').value},
+   framing:{...(s.framing||{}),punch_in:+$('#se-zoom').value}};
+  const r=await api('styles',out);await loadStyles();editStyle(r.id);}
+async function delStyle(id){if(confirm('Delete this style?')){await api('styles/delete',{id});loadStyles();$('#styleedit').innerHTML='';}}
+
+// ---------- music
+async function pickMusic(){const r=await api('pick',{kind:'file',prompt:'Choose a music track'});if(!r[0])return;$('#mpath').value=r[0];
+  $('#mbox').classList.remove('hide');$('#minfo').textContent='Finding beats…';const L=curLen();
+  const a=await api('music',{path:r[0],length:L});S.beats=a;$('#minfo').textContent=`${Math.round(a.tempo)} BPM · ${a.duration.toFixed(1)}s · suggested start ${a.suggested_start.toFixed(2)}s (best section for ${L}s)`;drawWave();}
+function drawWave(){const a=S.beats;if(!a)return;const e=a.energy,mx=Math.max(...e,1e-6),st=+$('#mstart').value<0?a.suggested_start:+$('#mstart').value,L=curLen();
+  $('#wave').innerHTML=e.map((v,i)=>`<i class="${i>=st&&i<st+L?'sel':''}" style="height:${Math.max(4,v/mx*100)}%"></i>`).join('');}
+$('#wave').onclick=e=>{const a=S.beats;if(!a)return;const r=e.currentTarget.getBoundingClientRect(),t=(e.clientX-r.left)/r.width*a.energy.length;
+  const db=a.downbeats.reduce((p,c)=>Math.abs(c-t)<Math.abs(p-t)?c:p,a.downbeats[0]||t);$('#mstart').value=db.toFixed(2);drawWave();};
+$('#mstart').oninput=drawWave;
+function clearMusic(){$('#mpath').value='';$('#mbox').classList.add('hide');S.beats=null;}
+function curLen(){return $('#lenp').value==='c'?(+$('#lenc').value||30):+$('#lenp').value;}
+
+// ---------- start job
+async function startJob(){
+  if(!S.folder&&!S.files.size){alert('Choose footage first.');return;}
+  const res={};$$('.res').forEach(s=>res[s.dataset.f]=s.value.split(',').map(Number));
+  const spec={name:$('#jname').value||undefined,notes:$('#notes').value,brief_file:$('#brief').value||undefined,
+    folder:S.folder||undefined,sources:[...S.files],style:S.style,formats:[...S.fmts],resolutions:res,fps:+$('#fps').value,
+    length:curLen(),count:+$('#count').value||1,grade_from:$('#gradefrom').value||undefined,
+    use_claude:$('#useai').checked,build_in_resolve:$('#resolve').checked,scope_check:$('#scope').checked,night:$('#night').checked,
+    music:$('#mpath').value?{path:$('#mpath').value,start:+$('#mstart').value,fade_in:+$('#mfin').value,fade_out:+$('#mfout').value,level_db:+$('#mlvl').value}:undefined};
+  const {id}=await api('jobs',spec);$('#runbox').classList.remove('hide');$('#runres').innerHTML='';poll(id,'#runlog','#runres');}
+async function poll(id,logSel,resSel){const j=await api('jobs/'+id);$(logSel).textContent=j.log||'';$(logSel).scrollTop=1e9;
+  if(j.state==='running'||j.state==='queued')return setTimeout(()=>poll(id,logSel,resSel),1200);
+  if(resSel)$(resSel).innerHTML=jobResult(j);status();}
+function jobResult(j){const r=j.result||{};if(j.state==='error')return `<p class="v-reject">${esc(r.error)}</p>`;
+  let h=(r.edits||[]).map(e=>`<div class="edit"><div><b>${esc(e.name)}</b> <span class="muted small">${e.format} · ${e.cuts} cuts · ${(+e.duration||0).toFixed(1)}s</span>${e.hook?`<div class="small">Hook: “${esc(e.hook)}”</div>`:''}${e.why?`<div class="small muted">${esc(e.why)}</div>`:''}</div></div>`).join('');
+  if(r.scopes)h+='<h2>Grade check</h2>'+Object.entries(r.scopes).map(([k,v])=>`<div class="small"><b>${esc(k)}</b>: ${v.notes.map(esc).join(' ')}</div>`).join('');
+  if(r.timelines)h+=`<p class="small muted">Built in Resolve: ${r.timelines.map(esc).join(', ')}</p>`;
+  return h+`<div class="row" style="margin-top:10px"><button class="btn sm" onclick="openJob('${esc(j.id)}')">Open to revise →</button></div>`;}
+
+// ---------- judge
+async function judgeFolder(){let paths=[...S.files];if(!paths.length&&S.folder){const t=await api('scan',{folder:S.folder});const r=await waitTask(t.task,'#jlog');paths=r.map(x=>x.path);}
+  if(!paths.length){alert('Choose footage in New edit first.');return;}$('#jinfo').textContent=`Judging ${paths.length} clips…`;
+  const t=await api('judge',{paths});const res=await waitTask(t.task,'#jlog');$('#jinfo').textContent=`${res.filter(r=>r.verdict==='good').length} good · ${res.filter(r=>r.verdict==='check').length} check · ${res.filter(r=>r.verdict==='reject').length} reject`;
+  $('#clips').innerHTML=res.map(r=>`<div class="clip">${r.sheet?`<img src="/api/image?path=${encodeURIComponent(r.sheet)}">`:''}<div class="b"><div class="row" style="justify-content:space-between"><b class="small">${esc(r.name)}</b><span class="score v-${r.verdict}">${Math.round(r.score||0)}</span></div>
+  <div class="bar"><i style="width:${r.score||0}%"></i></div><div class="why">${esc(r.verdict)} · ${(r.reasons||[]).map(esc).join(', ')||'no issues'}</div>
+  <div class="why">${r.info?`${r.info.width}×${r.info.height} · ${r.info.fps}fps · ${(r.info.duration||0).toFixed(1)}s · ${esc(r.info.camera)}`:''}${r.aesthetic!=null?` · aesthetic ${r.aesthetic}`:''}</div></div></div>`).join('');}
+async function waitTask(id,logSel){$(logSel).classList.remove('hide');while(true){const t=await api('task/'+id);$(logSel).textContent=t.log.join('\n');if(t.state!=='running')return t.result||[];await new Promise(r=>setTimeout(r,900));}}
+
+// ---------- learn
+async function pickRef(){const r=await api('pick',{kind:'file',prompt:'Choose a finished edit to learn from'});if(!r[0])return;
+  const t=await api('learn',{path:r[0],name:$('#lname').value});const res=await waitTask(t.task,'#llog');if(!res||!res.style)return;
+  const s=res.style,st=res.stats;$('#lres').innerHTML=`<div class="card"><h2 style="margin-top:0">Saved: ${esc(s.name)}</h2><p class="muted">${esc(s.description)}</p>
+  <div class="kv"><div>Cuts / min</div><div>${st.cuts_per_min}</div><div>Avg shot</div><div>${st.shot_avg}s (median ${st.shot_median}s)</div><div>Pace (start/mid/end)</div><div>${(st.pace_thirds||[]).join(' / ')}s</div>
+  <div>Cuts on beat</div><div>${st.cuts_on_beat==null?'—':Math.round(st.cuts_on_beat*100)+'%'}</div><div>Captions</div><div>${st.captions?`${st.captions.words_per_caption} words, ${st.captions.upper_case>0.6?'UPPER':'mixed'} case, at ${Math.round(st.captions.y_centre*100)}% height`:'none'}</div>
+  <div>Loudness</div><div>${st.loudness_lufs??'—'} LUFS</div></div><h2>Rules</h2><ul>${(s.rules||[]).map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
+  ${(res.sheets||[]).map(p=>`<img src="/api/image?path=${encodeURIComponent(p)}" style="width:100%;border-radius:8px;margin-top:8px">`).join('')}</div>`;loadStyles();}
+
+// ---------- jobs
+async function loadJobs(){const j=await api('jobs');$('#joblist').innerHTML=j.map(x=>`<div class="edit" style="cursor:pointer" onclick="openJob('${esc(x.id)}')"><div><b>${esc(x.name||x.id)}</b><div class="small muted">${esc(x.style)} · ${x.edits} edit(s)</div></div><span class="small v-${x.state==='done'?'good':x.state==='error'?'reject':'check'}">${x.state}</span></div>`).join('')||'<p class="muted">No edits yet.</p>';}
+async function openJob(id){$$('nav button').forEach(x=>x.classList.toggle('on',x.dataset.p==='jobs'));$$('main section').forEach(s=>s.classList.add('hide'));$('#p-jobs').classList.remove('hide');loadJobs();
+  const j=await api('jobs/'+id);const r=j.result||{};
+  $('#jobview').innerHTML=`<h2 style="margin-top:0">${esc(j.spec?.name||id)}</h2>${jobResult(j)}
+  <h2>Notes for a new version</h2><select id="rv-edit">${(r.edits||[]).map(e=>`<option>${esc(e.name)}</option>`).join('')}</select>
+  <textarea id="rv-notes" style="margin-top:8px" placeholder="Tighter start, drop the second point, end on the line about press coverage."></textarea>
+  <label class="row small" style="text-transform:none;letter-spacing:0;margin-top:8px"><input type="checkbox" id="rv-style"> Also save this note as a rule in the style</label>
+  <div class="row" style="margin-top:10px"><button class="btn gold" onclick="revise('${esc(id)}')">Make new version</button><button class="btn sm" onclick="rebuild('${esc(id)}')">Rebuild in Resolve</button>
+  <button class="btn sm" onclick="render('${esc(id)}','H264')">Queue H.264 renders</button><button class="btn sm" onclick="render('${esc(id)}','ProRes422HQ')">Queue ProRes 422 HQ</button></div>
+  <div class="log hide" id="rv-log" style="margin-top:12px"></div><div id="rv-res"></div><h2>Log</h2><div class="log">${esc(j.log||'')}</div>`;}
+async function revise(id){const n=$('#rv-notes').value.trim();if(!n)return alert('Write your notes first.');
+  const {id:rid}=await api(`jobs/${id}/revise`,{edit:$('#rv-edit').value,notes:n,add_to_style:$('#rv-style').checked});$('#rv-log').classList.remove('hide');poll(rid,'#rv-log','#rv-res');}
+async function rebuild(id){const {id:rid}=await api(`jobs/${id}/build`,{});$('#rv-log').classList.remove('hide');poll(rid,'#rv-log','#rv-res');}
+async function render(id,codec){const r=await api(`jobs/${id}/render`,{codec});alert(r.error?r.error:`Queued ${r.jobs.length} render(s) in Resolve's Deliver page. Press Render All there when you're happy.`);}
+
+// ---------- settings
+async function loadSettings(){const s=await api('settings');const st=S.status||await api('status');
+  $('#setbox').innerHTML=`<div class="kv" style="margin-bottom:16px"><div>Claude Code</div><div>${st.brain.ok?esc(st.brain.version)+' at '+esc(st.brain.cli):esc(st.brain.message)}</div>
+  <div>Resolve</div><div>${st.resolve.ok?esc(st.resolve.version):esc(st.resolve.message)}</div><div>Whisper engine</div><div>${esc(st.whisper||'not installed')}</div><div>Apple Vision</div><div>${st.apple_vision?'available':'not available'}</div></div>
+  <div class="grid g3"><div><label>Whisper model</label><select id="s-wm">${['large-v3-turbo','large-v3','medium','small'].map(m=>`<option ${m===s.whisper_model?'selected':''}>${m}</option>`).join('')}</select></div>
+  <div><label>Language</label><input id="s-lang" value="${esc(s.language)}"></div><div><label>Claude model (blank = default)</label><input id="s-cm" value="${esc(s.claude_model)}" placeholder="e.g. sonnet"></div>
+  <div><label>Dialogue gain (dB)</label><input id="s-gain" type="number" step="0.5" value="${s.dialogue_gain_db}"></div><div><label>Voice isolation (max 28)</label><input id="s-vi" type="number" min="0" max="28" value="${s.voice_isolation}"></div>
+  <div><label>Music loudness (LUFS)</label><input id="s-lufs" type="number" step="0.5" value="${s.music_lufs}"></div><div><label>Claude Code path (optional)</label><input id="s-cli" value="${esc(s.claude_cli)}"></div></div>
+  <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveSettings()">Save</button></div>
+  <h2>Updates</h2><div id="upd-set" class="small muted">Checking…</div>`;drawUpdSettings();}
+async function drawUpdSettings(){const u=await api('update/check');const el=$('#upd-set');if(!el)return;
+  el.innerHTML=`<div class="kv"><div>This version</div><div>${esc(u.current)}</div><div>Latest</div><div>${u.ok?esc(u.latest):esc(u.message)}</div></div>
+  <div class="row" style="margin-top:10px">${u.available?`<button class="btn gold sm" onclick="doUpdate()">Install ${esc(u.latest)}</button>`:''}<button class="btn sm" onclick="drawUpdSettings()">Check again</button>
+  ${(u.backups||[]).length?`<select id="bk" style="width:auto">${u.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select><button class="btn sm" onclick="doRollback()">Roll back to this</button>`:''}</div>
+  <div class="log hide" id="upd-log" style="margin-top:10px"></div>`;}
+async function saveSettings(){await api('settings',{whisper_model:$('#s-wm').value,language:$('#s-lang').value,claude_model:$('#s-cm').value,dialogue_gain_db:+$('#s-gain').value,
+  voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,claude_cli:$('#s-cli').value});status();alert('Saved');}
+
+async function checkUpdate(){const u=await api('update/check');if(!u.available)return;const b=$('#updbar');b.classList.remove('hide');
+  b.innerHTML=`<div><b style="color:var(--gold)">Update available: ${esc(u.latest)}</b> <span class="muted small">(you have ${esc(u.current)})</span>
+  <div class="small">${(u.notes||[]).map(esc).join(' · ')}</div></div><div class="row"><button class="btn gold sm" onclick="doUpdate()">Install update</button><button class="btn sm" onclick="this.closest('#updbar').classList.add('hide')">Later</button></div>`;}
+async function runUpd(path,body){const t=await api(path,body||{});let lg=$('#upd-log');if(!lg){$('#updbar').insertAdjacentHTML('beforeend','<div class="log" id="upd-log" style="margin-top:8px"></div>');lg=$('#upd-log');}
+  lg.classList.remove('hide');try{await waitTask(t.task,'#upd-log');}catch(e){lg.textContent+='\nRestarting… the app will reopen in a moment.';}}
+function doUpdate(){if(confirm('Install the update? Your styles, settings and edits are kept, and the current version is backed up.'))runUpd('update/install');}
+function doRollback(){const n=$('#bk').value;if(confirm('Roll back to '+n+'?'))runUpd('update/rollback',{name:n});}
+drawFmts();drives();loadStyles();status();setInterval(status,20000);checkUpdate();
+</script>
+</body>
+</html>
