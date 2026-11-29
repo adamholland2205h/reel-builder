@@ -1,10 +1,7 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "notes": [
-    "Subtitles on/off per edit, 6 subtitle styles with live preview (position, words per line, size, colour, capitals)",
-    "Styled captions are rendered as a transparent layer on the top track in Resolve (SRT kept for editing)",
-    "New Quick suggest tab: subtitles every clip with speech and suggests an edit in one Claude call, with B-roll cutaways",
-    "Cancel any edit, edits queue one at a time, progress bar, Mac notification when done",
-    "Remembers your last settings; Show in Finder and Delete on each edit"
+    "Updates now install reliably (app code lives in your Library folder, which macOS lets the app update)",
+    "Includes everything in 1.2: subtitle styles, Quick suggest, cancel, queue, progress, notifications"
   ]
 }

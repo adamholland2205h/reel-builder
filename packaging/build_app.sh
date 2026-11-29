@@ -29,13 +29,32 @@ PL
 cat > "$APP/Contents/MacOS/Reel Builder" <<'SH'
 #!/bin/bash
 RES="$(cd "$(dirname "$0")/../Resources" && pwd)"
+APPDIR="$(cd "$(dirname "$0")/../.." && pwd)"
 APPSUP="$HOME/Library/Application Support/Reel Builder"
+CODE="$APPSUP/app"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.homebrew/bin:$HOME/.local/bin:$PATH"
+export REELBUILDER_APP="$APPDIR"
 if [ ! -x "$APPSUP/venv/bin/python" ] || [ ! -f "$APPSUP/.installed" ]; then
   osascript -e "tell application \"Terminal\" to do script \"bash '$RES/setup.sh' '$RES' && open -a 'Reel Builder'\"" -e 'tell application "Terminal" to activate'
   exit 0
 fi
-cd "$RES"
+# Seed/refresh the updatable code copy when the bundle is newer than what's in Application Support
+"$APPSUP/venv/bin/python" - "$RES" "$CODE" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+res, code = Path(sys.argv[1]), Path(sys.argv[2])
+def ver(d):
+    try: return tuple(int(x) for x in json.loads((d / "reelbuilder" / "version.json").read_text())["version"].split("."))
+    except Exception: return (0,)
+if ver(res) > ver(code) or not (code / "reelbuilder" / "__init__.py").exists():
+    code.mkdir(parents=True, exist_ok=True)
+    for p in ("reelbuilder", "ui"):
+        if (code / p).exists(): shutil.rmtree(code / p)
+        shutil.copytree(res / p, code / p)
+    for f in ("requirements.txt", "setup.sh"):
+        if (res / f).exists(): shutil.copy2(res / f, code / f)
+PY
+cd "$CODE"
 exec "$APPSUP/venv/bin/python" -m reelbuilder >> "$APPSUP/app.log" 2>&1
 SH
 chmod +x "$APP/Contents/MacOS/Reel Builder" "$APP/Contents/Resources/setup.sh"

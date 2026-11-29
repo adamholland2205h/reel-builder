@@ -21,7 +21,9 @@ from .config import SUPPORT, VERSION
 
 REPO = os.environ.get("REELBUILDER_REPO", "adamholland2205h/reel-builder")
 BRANCH = "main"
-RES = Path(__file__).resolve().parent.parent          # .../Reel Builder.app/Contents/Resources
+# The app's code runs from Application Support/Reel Builder/app (user-writable, outside the .app bundle,
+# so macOS app protection never blocks an update). The launcher seeds it from the bundle.
+RES = Path(__file__).resolve().parent.parent
 BACKUPS = SUPPORT / "backups"
 PARTS = ["reelbuilder", "ui", "requirements.txt", "setup.sh"]
 
@@ -110,7 +112,13 @@ def _pip(log):
             log("pip warning: " + r.stderr[-400:])
 
 
+def _writable_check():
+    if not os.access(RES, os.W_OK):
+        raise RuntimeError(f"Can't write to {RES}. Reinstall once with the latest zip (it moves the code somewhere updatable).")
+
+
 def install(log=print):
+    _writable_check()
     info = check()
     if not info.get("ok"):
         raise RuntimeError(info.get("message"))
@@ -163,7 +171,12 @@ def rollback(name=None, log=print):
 
 
 def restart():
-    app = RES.parent.parent  # Reel Builder.app
-    if app.suffix == ".app" and sys.platform == "darwin":
-        subprocess.Popen(["/bin/bash", "-c", f"sleep 1.5; open '{app}'"])
-        os._exit(0)
+    app = os.environ.get("REELBUILDER_APP", "")
+    if sys.platform == "darwin" and app.endswith(".app"):
+        subprocess.Popen(["/bin/bash", "-c", f"sleep 2; open -n '{app}'"], start_new_session=True)
+        threading_exit()
+
+
+def threading_exit():
+    import threading
+    threading.Timer(0.8, lambda: os._exit(0)).start()   # let the UI receive the last log line first
