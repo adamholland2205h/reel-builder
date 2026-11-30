@@ -320,6 +320,17 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": jobs.cancel(p.split("/")[1])})
             if p.startswith("jobs/") and p.endswith("/delete"):
                 return self._send(200, {"ok": jobs.delete(p.split("/")[1])})
+            if p == "open":   # play with macOS itself: QuickTime, Quick Look or Finder
+                f = b["path"]
+                if platform.system() == "Darwin" and os.path.isfile(f):
+                    how = b.get("how", "quicktime")
+                    if how == "quicklook":
+                        subprocess.Popen(["qlmanage", "-p", f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    elif how == "finder":
+                        subprocess.Popen(["open", "-R", f])
+                    else:
+                        subprocess.Popen(["open", "-a", "QuickTime Player", f])
+                return self._send(200, {"ok": True})
             if p == "reveal":
                 if platform.system() == "Darwin" and os.path.exists(b["path"]):
                     subprocess.Popen(["open", "-R" if os.path.isfile(b["path"]) else "", b["path"]] if os.path.isfile(b["path"]) else ["open", b["path"]])

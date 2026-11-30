@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "notes": [
-    "Clip list for any folder or selection: thumbnails, length, format, fps, camera, date; filter, sort, tick to include",
-    "Click any clip to play it: scrub on the filmstrip, frame-by-frame with arrow keys, J/K/L, up/down for next clip",
-    "Heavy 6K / 4:2:2 files play from a quick 720p preview copy (originals untouched)"
+    "Clicking a clip now opens it in QuickTime (instant, no preview copies)",
+    "Each clip has buttons for QuickTime, Quick Look and Show in Finder",
+    "Settings: choose what clicking a clip does (QuickTime, Quick Look or the in-app player)"
   ]
 }

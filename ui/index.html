@@ -53,7 +53,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 .cap.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.cap img{width:100%;display:block;aspect-ratio:9/16;object-fit:cover;background:#222}.cap div{padding:6px 8px;font-size:12px}
 .seg{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid var(--line)}.seg .t{font-size:13px}.seg .m{font-size:11px;color:var(--mut)}
 .cl{border:1px solid var(--line);border-radius:8px;max-height:460px;overflow:auto}
-.clr{display:grid;grid-template-columns:22px 120px 1fr 70px 110px 64px 90px;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
+.clr{display:grid;grid-template-columns:22px 120px 1fr 70px 110px 64px 90px 118px;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
 .clr:hover{background:var(--panel2)}.clr img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:#000;cursor:pointer}.clr .nm{font-size:13px;cursor:pointer}.clr .nm:hover{color:var(--gold)}
 .clh{position:sticky;top:0;background:var(--panel);z-index:1;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
 #player{position:fixed;inset:0;background:rgba(0,0,0,.86);z-index:50;display:flex;align-items:center;justify-content:center}
@@ -406,6 +406,7 @@ async function loadSettings(){const s=await api('settings');const st=S.status||a
   <div class="grid g3"><div><label>Whisper model</label><select id="s-wm">${['large-v3-turbo','large-v3','medium','small'].map(m=>`<option ${m===s.whisper_model?'selected':''}>${m}</option>`).join('')}</select></div>
   <div><label>Language</label><input id="s-lang" value="${esc(s.language)}"></div><div><label>Claude model (blank = default)</label><input id="s-cm" value="${esc(s.claude_model)}" placeholder="e.g. sonnet"></div>
   <div><label>Dialogue gain (dB)</label><input id="s-gain" type="number" step="0.5" value="${s.dialogue_gain_db}"></div><div><label>Voice isolation (max 28)</label><input id="s-vi" type="number" min="0" max="28" value="${s.voice_isolation}"></div>
+  <div><label>Clicking a clip opens</label><select id="s-co"><option value="quicktime" ${s.clip_open==='quicktime'?'selected':''}>QuickTime (fast, scrub with arrow keys)</option><option value="quicklook" ${s.clip_open==='quicklook'?'selected':''}>Quick Look (spacebar preview)</option><option value="player" ${s.clip_open==='player'?'selected':''}>In-app player with filmstrip</option></select></div>
   <div><label>After building</label><select id="s-ar"><option value="0" ${s.auto_render?'':'selected'}>Queue H.265 (I press Render)</option><option value="1" ${s.auto_render?'selected':''}>Render H.265 straight away</option></select></div>
   <div><label>Music loudness (LUFS)</label><input id="s-lufs" type="number" step="0.5" value="${s.music_lufs}"></div><div><label>Claude Code path (optional)</label><input id="s-cli" value="${esc(s.claude_cli)}"></div></div>
   <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveSettings()">Save</button></div>
@@ -416,7 +417,7 @@ async function drawUpdSettings(){const u=await api('update/check');const el=$('#
   ${(u.backups||[]).length?`<select id="bk" style="width:auto">${u.backups.map(b=>`<option>${esc(b)}</option>`).join('')}</select><button class="btn sm" onclick="doRollback()">Roll back to this</button>`:''}</div>
   <div class="log hide" id="upd-log" style="margin-top:10px"></div>`;}
 async function saveSettings(){await api('settings',{whisper_model:$('#s-wm').value,language:$('#s-lang').value,claude_model:$('#s-cm').value,dialogue_gain_db:+$('#s-gain').value,
-  voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,auto_render:$('#s-ar').value==='1',claude_cli:$('#s-cli').value});status();alert('Saved');}
+  voice_isolation:Math.min(28,+$('#s-vi').value),music_lufs:+$('#s-lufs').value,auto_render:$('#s-ar').value==='1',clip_open:$('#s-co').value,claude_cli:$('#s-cli').value});status();alert('Saved');}
 
 async function checkUpdate(){let u;try{u=await api('update/check');}catch(e){u={ok:false,message:String(e)};}const b=$('#updbar');
   if(!u.ok){b.classList.remove('hide');b.innerHTML=`<div class="small"><b style="color:var(--warn)">Couldn't check for updates</b> <span class="muted">${esc(u.message||'')}</span></div><button class="btn sm" onclick="checkUpdate()">Try again</button>`;return;}
@@ -485,11 +486,12 @@ function drawClipList(){const c=sortedClips(),n=S.clips.length,sel=S.clips.filte
    <div class="row"><input placeholder="Filter by name" style="width:160px" value="${esc(S.filter)}" oninput="S.filter=this.value.toLowerCase();drawClipList()">
    <select style="width:auto" onchange="S.sort=this.value;drawClipList()">${['name','date','length','camera'].map(k=>`<option ${S.sort===k?'selected':''} value="${k}">Sort: ${k}</option>`).join('')}</select>
    <button class="btn sm" onclick="selAllClips(true)">All</button><button class="btn sm" onclick="selAllClips(false)">None</button></div></div>
-   <div class="cl"><div class="clr clh"><span></span><span></span><span>Clip</span><span>Length</span><span>Format</span><span>FPS</span><span>Camera</span></div>
+   <div class="cl"><div class="clr clh"><span></span><span></span><span>Clip</span><span>Length</span><span>Format</span><span>FPS</span><span>Camera</span><span>Play</span></div>
    ${c.map(x=>{const i=S.clips.indexOf(x);return `<div class="clr"><input type="checkbox" ${S.sel.has(x.path)?'checked':''} onchange="togClip(${i},this.checked)">
-     <img loading="lazy" src="/api/thumb?w=240&t=${Math.min(1,(x.duration||2)/2).toFixed(2)}&path=${encodeURIComponent(x.path)}" onclick="openPlayer(${i})">
-     <span class="nm" onclick="openPlayer(${i})">${esc(x.name)}<div class="muted" style="font-size:11px">${x.created?esc(String(x.created).replace('T',' ').slice(0,16)):''}</div></span>
-     <span>${fmtDur(x.duration)}</span><span>${x.width||'?'}×${x.height||'?'}${x.open_gate?' OG':''}</span><span>${x.fps||''}</span><span>${esc(x.camera||'')}</span></div>`}).join('')}</div>`;
+     <img loading="lazy" src="/api/thumb?w=240&t=${Math.min(1,(x.duration||2)/2).toFixed(2)}&path=${encodeURIComponent(x.path)}" onclick="clickClip(${i})">
+     <span class="nm" onclick="clickClip(${i})">${esc(x.name)}<div class="muted" style="font-size:11px">${x.created?esc(String(x.created).replace('T',' ').slice(0,16)):''}</div></span>
+     <span>${fmtDur(x.duration)}</span><span>${x.width||'?'}×${x.height||'?'}${x.open_gate?' OG':''}</span><span>${x.fps||''}</span><span>${esc(x.camera||'')}</span>
+     <span class="row" style="gap:4px"><button class="btn sm" title="Open in QuickTime" onclick="playIn(${i},'quicktime')">▶</button><button class="btn sm" title="Quick Look" onclick="playIn(${i},'quicklook')">👁</button><button class="btn sm" title="Show in Finder" onclick="playIn(${i},'finder')">⌕</button></span></div>`}).join('')}</div>`;
   $$('.cliphost').forEach(h=>h.innerHTML=html);}
 function syncSel(){const all=S.clips.length&&S.clips.every(x=>S.sel.has(x.path));
   if(S.folder&&all){S.files=new Set();}else{S.files=new Set(S.clips.filter(x=>S.sel.has(x.path)).map(x=>x.path));}
@@ -497,6 +499,8 @@ function syncSel(){const all=S.clips.length&&S.clips.every(x=>S.sel.has(x.path))
 function togClip(i,v){v?S.sel.add(S.clips[i].path):S.sel.delete(S.clips[i].path);syncSel();drawClipList();}
 function selAllClips(v){S.sel=new Set(v?S.clips.map(x=>x.path):[]);syncSel();drawClipList();}
 let PL={i:0,fps:25,proxy:false};
+function clickClip(i){const how=(S.status&&S.status.settings&&S.status.settings.clip_open)||'quicktime';how==='player'?openPlayer(i):playIn(i,how);}
+function playIn(i,how){api('open',{path:S.clips[i].path,how});}
 function needsProxy(x){const pf=(x.pix_fmt||'');return (x.width||0)>4096||(x.height||0)>4096||pf.includes('422')||pf.includes('444')||['prores','dnxhd','mpeg2video'].includes(x.codec);}
 function useProxy(x,why){const v=$('#pl-v');if(PL.proxy)return;PL.proxy=true;const t=v.currentTime||0;
   $('#pl-msg').textContent=(why||'Making a quick 720p preview copy')+' — first time only, then it\'s instant…';

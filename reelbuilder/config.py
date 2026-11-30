@@ -36,6 +36,7 @@ DEFAULTS = {
     "dialogue_gain_db": 3.0,
     "music_lufs": -14.0,
     "output_folder": "",         # blank = <drive>/Reel Builder exports
+    "clip_open": "quicktime",    # clicking a clip: quicktime | quicklook | player (in-app)
     "auto_render": False,        # start the H.265 render straight after building (it's always queued)
     "grade_mode": "copy-hero",   # copy-hero | drx | none
     "grade_drx": "",
