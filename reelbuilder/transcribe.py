@@ -115,6 +115,55 @@ def transcribe(src, progress=None, model=None, language=None):
     return out
 
 
+def transcribe_range(src, start, end, model=None, language=None, pad=0.4):
+    """Whisper only the used part of a file (fast for long recordings). Word times are absolute in the source."""
+    s = load_settings()
+    model = model or s["whisper_model"]
+    language = language or s.get("language") or None
+    if language == "auto":
+        language = None
+    a, b = max(0.0, start - pad), end + pad
+    key = cache_key(src)
+    cf = CACHE_DIR / f"wordsr_{key}_{a:.2f}_{b:.2f}_{model}_{language}.json"
+    if cf.exists():
+        return json.loads(cf.read_text())
+    eng = _engine()
+    if eng is None:
+        raise RuntimeError("No Whisper engine installed. Run Settings > Repair install.")
+    words = []
+    with tempfile.TemporaryDirectory() as td:
+        wav = extract_audio(src, str(Path(td) / "a.wav"), start=a, dur=b - a)
+        if eng == "whispermlx":
+            import whispermlx
+            m = whispermlx.load_model(MLX_MODELS.get(model, model), device="cpu")
+            r = m.transcribe(wav, language=language)
+            lang = r.get("language") or language or "en"
+            ma, meta = whispermlx.load_align_model(language_code=lang, device="cpu")
+            r = whispermlx.align(r["segments"], ma, meta, wav, device="cpu")
+            for sg in r.get("segments", []):
+                for w in sg.get("words", []):
+                    if "start" in w and "end" in w:
+                        words.append({"w": w["word"].strip(), "s": round(a + w["start"], 3), "e": round(a + w["end"], 3)})
+        elif eng == "mlx":
+            import mlx_whisper
+            r = mlx_whisper.transcribe(wav, path_or_hf_repo=MLX_MODELS.get(model, model), word_timestamps=True,
+                                       language=language, condition_on_previous_text=False)
+            for sg in r.get("segments", []):
+                for w in sg.get("words", []):
+                    words.append({"w": w["word"].strip(), "s": round(a + w["start"], 3), "e": round(a + w["end"], 3)})
+        else:
+            from faster_whisper import WhisperModel
+            m = WhisperModel(model, device="cpu", compute_type="int8")
+            it, _ = m.transcribe(wav, word_timestamps=True, language=language, vad_filter=True,
+                                 condition_on_previous_text=False)
+            for sg in it:
+                for w in sg.words or []:
+                    words.append({"w": w.word.strip(), "s": round(a + w.start, 3), "e": round(a + w.end, 3)})
+    words = [w for w in words if w["w"]]
+    cf.write_text(json.dumps(words))
+    return words
+
+
 def sentences(words, gap=0.7):
     """Group words into sentences; each gets an id used by Claude (keeps prompts tiny)."""
     out, cur = [], []

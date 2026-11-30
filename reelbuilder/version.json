@@ -1,6 +1,8 @@
 {
-  "version": "1.5.3",
+  "version": "1.6.0",
   "notes": [
-    "Claude Code status light is now checked properly at startup: amber while checking, green only when it really works, red if sign-in is needed"
+    "Subtitles for a Resolve timeline: Whisper reads the clips already on your timeline (only the parts you used) and adds subtitles on a new subtitle track, cut to your edit",
+    "Plain, short reel lines, or styled captions layer; option to work on a copy of the timeline",
+    "Handles trimmed and speed-changed clips; lines break at cuts"
   ]
 }

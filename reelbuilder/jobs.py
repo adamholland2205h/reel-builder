@@ -255,6 +255,30 @@ def start_subs(paths, style="standard", summarise=True, language=None):
     return enqueue(j, work)
 
 
+def start_timeline_subs(name, track=1, style="standard", preset=None, copy=False):
+    j = Job({"name": f"Subtitles for timeline {name or '(current)'}", "kind": "tlsubs"})
+
+    def work():
+        try:
+            j.state = "running"
+            j.save()
+            j.result = subs.timeline_run(name, track, style, preset, copy, True, log=j.log)
+            j.state = "done"
+            j.progress = 100
+            j.log("Timeline subtitles ready ✓")
+            notify("Reel Builder", f"Subtitles added to {j.result.get('timeline')}")
+        except control.Cancelled:
+            j.state = "cancelled"
+        except Exception as e:
+            j.state = "error"
+            j.result = {"error": str(e)}
+            with open(j.logf, "a") as f:
+                f.write(f"ERROR: {e}\n")
+        j.save()
+
+    return enqueue(j, work)
+
+
 def start_quick(paths, notes, length, formats):
     """Quick suggest runs as a job too, so it can be cancelled and shows progress."""
     j = Job({"name": "Quick suggest", "kind": "suggest", "sources": paths, "notes": notes,

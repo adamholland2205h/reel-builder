@@ -191,7 +191,21 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 
 <!-- SUBTITLES -->
 <section id="p-subs" class="hide">
-  <h1>Subtitles</h1><p class="sub">Makes an SRT for every clip with Whisper (on your Mac, free) and sums up what's said in each. Save one, a few, or all of them.</p>
+  <h1>Subtitles</h1><p class="sub">Whisper subtitles (on your Mac, free) for a timeline in Resolve, or for loose clips.</p>
+  <div class="card" style="border-color:rgba(212,175,55,.5)">
+    <h2 style="margin-top:0">For a timeline in Resolve</h2>
+    <p class="small muted" style="margin-top:-4px">Reads the clips already on your timeline, Whisper only the parts you used, and adds the subtitles on a new subtitle track, cut to your edit. Nothing on the timeline is moved.</p>
+    <div class="grid g4">
+      <div><label>Timeline</label><select id="tlname"></select></div>
+      <div><label>Dialogue on audio track</label><select id="tltrack"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div><label>Subtitles as</label><select id="tlstyle" onchange="$('#tlpresetbox').classList.toggle('hide',this.value!=='styled')"><option value="standard">Plain subtitles (edit in Resolve)</option><option value="reel">Short reel lines (edit in Resolve)</option><option value="styled">Styled captions layer + plain track</option></select></div>
+      <div id="tlpresetbox" class="hide"><label>Caption style</label><select id="tlpreset"></select></div>
+    </div>
+    <div class="row" style="margin-top:12px;justify-content:space-between"><label class="row small" style="text-transform:none;letter-spacing:0;margin:0"><input type="checkbox" id="tlcopy"> Work on a copy of the timeline</label>
+      <button class="btn gold" onclick="tlSubsGo()">Add subtitles to timeline</button></div>
+    <div class="hide" id="tlrun" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b id="tlstage">Starting…</b><button class="btn sm" id="tlcancel">Cancel</button></div><div class="prog"><i id="tlbar" style="width:0%"></i></div><div class="log" id="tllog" style="max-height:110px"></div><div id="tlres"></div></div>
+  </div>
+  <h2>For loose clips</h2>
   <div class="card">
     <div class="row" style="margin-bottom:10px"><button class="btn sm" onclick="pickFolder()">Choose folder…</button><button class="btn sm" onclick="pickFiles()">Choose clips…</button><span class="muted small" id="ssrc">Uses the footage chosen in New edit</span></div>
     <div class="grid g4">
@@ -274,7 +288,7 @@ async function status(){const s=await api('status');S.status=s;
   <div><span class="dot ${s.resolve.ok?'ok':''}"></span>Resolve ${s.resolve.ok?esc(s.resolve.project||''):'— not open'}</div>
   <div><span class="dot ${s.whisper?'ok':''}"></span>Whisper ${esc(s.whisper||'missing')}</div>
   <div><span class="dot ${s.apple_vision?'ok':''}"></span>Apple Vision ${s.apple_vision?'on':'off'}</div><div style="opacity:.6">v${s.version}</div>`;$('#ver').textContent='v'+s.version;
-  const g=$('#gradefrom'),cur=g.value;g.innerHTML='<option value="">— none (leave ungraded) —</option>'+(s.resolve.timelines||[]).map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');}
+  fillTl();const g=$('#gradefrom'),cur=g.value;g.innerHTML='<option value="">— none (leave ungraded) —</option>'+(s.resolve.timelines||[]).map(t=>`<option ${t===cur?'selected':''}>${esc(t)}</option>`).join('');}
 
 // ---------- footage browser
 async function drives(){const d=await api('drives');$('#drive').innerHTML='<option value="">Choose a drive…</option>'+d.map(x=>`<option value="${esc(x.path)}">${esc(x.name)} · ${x.free_gb} GB free</option>`).join('');}
@@ -530,6 +544,19 @@ document.addEventListener('keydown',e=>{if($('#player').classList.contains('hide
   else if(e.key==='ArrowRight'){e.preventDefault();v.pause();v.currentTime+=e.shiftKey?1:f;}else if(e.key==='ArrowLeft'){e.preventDefault();v.pause();v.currentTime-=e.shiftKey?1:f;}
   else if(e.key==='ArrowDown'){e.preventDefault();plStep(1);}else if(e.key==='ArrowUp'){e.preventDefault();plStep(-1);}
   else if(e.key==='k'){v.pause();}else if(e.key==='l'){v.playbackRate=v.paused?1:Math.min(4,v.playbackRate*2);v.play();}else if(e.key==='j'){v.currentTime-=2;}});
+
+// ---------- timeline subtitles
+function fillTl(){const t=(S.status&&S.status.resolve&&S.status.resolve.timelines)||[];const el=$('#tlname');if(!el)return;const cur=el.value;
+  el.innerHTML='<option value="">Current timeline</option>'+t.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+  if(S.presets&&$('#tlpreset')&&!$('#tlpreset').options.length)$('#tlpreset').innerHTML=S.presets.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');}
+async function tlSubsGo(){if(!(S.status&&S.status.resolve&&S.status.resolve.ok))return alert('Open DaVinci Resolve with your project first.');
+  $('#tlrun').classList.remove('hide');$('#tlres').innerHTML='';
+  const {id}=await api('subs/timeline',{timeline:$('#tlname').value,track:+$('#tltrack').value,style:$('#tlstyle').value,preset:$('#tlpreset').value,copy:$('#tlcopy').checked});S.tlJob=id;
+  track(id,{bar:'#tlbar',stage:'#tlstage',log:'#tllog',cancel:'#tlcancel',done:j=>{const r=j.result||{};
+    $('#tlres').innerHTML=j.state!=='done'?`<p class="v-reject">${esc(r.error||j.state)}</p>`:`<p class="small"><b class="v-good">Added to “${esc(r.timeline)}”</b> · ${r.clips} clip(s) · ${r.words} words</p>
+    <div class="row"><button class="btn sm" onclick="tlSaveSrt()">Save SRT…</button><button class="btn sm" onclick="api('reveal',{path:'${esc(r.srt)}'})">Show SRT in Finder</button></div>
+    <details style="margin-top:8px"><summary class="small muted" style="cursor:pointer">What was said</summary><div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(r.text)}</div></details>`;}});}
+async function tlSaveSrt(){const r=await api('subs/timeline/save',{job:S.tlJob});if(r.written&&r.written.length)alert('Saved: '+r.written[0]);}
 
 // ---------- subtitles
 async function subsGo(){const body={style:$('#sbstyle').value,language:$('#sblang').value||undefined,summarise:$('#sbsum').checked};

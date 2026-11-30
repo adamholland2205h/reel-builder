@@ -304,6 +304,20 @@ class H(BaseHTTPRequestHandler):
                 paths = b.get("paths") or media.scan_videos(b["folder"])
                 return self._send(200, {"id": jobs.start_subs(paths, b.get("style", "standard"),
                                                               b.get("summarise", True), b.get("language") or None)})
+            if p == "subs/timeline":
+                return self._send(200, {"id": jobs.start_timeline_subs(b.get("timeline") or None, int(b.get("track", 1)),
+                                                                       b.get("style", "standard"), b.get("preset"),
+                                                                       bool(b.get("copy")))})
+            if p == "subs/timeline/save":
+                jd = jobs.get(b["job"])
+                src = jd.get("result", {}).get("srt")
+                got = pick("folder", "Save the SRT to…")
+                if not src or not got:
+                    return self._send(200, {"written": []})
+                import shutil as _sh
+                dst = os.path.join(got[0], os.path.basename(src))
+                _sh.copy2(src, dst)
+                return self._send(200, {"written": [dst]})
             if p == "subs/save":
                 jd = jobs.get(b["job"])
                 clips = jd.get("result", {}).get("clips", [])

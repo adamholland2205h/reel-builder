@@ -31,7 +31,8 @@ def standard_cues(words, max_chars=42, max_lines=2, max_dur=6.0, min_dur=1.0, ga
             long_gap = w["s"] - cur[-1]["e"] > gap_break
             too_long = len(text_of(cur + [w])) > max_chars * max_lines
             too_slow = w["e"] - cur[0]["s"] > max_dur
-            if long_gap or too_long or too_slow:
+            new_clip = w.get("clip") is not None and w.get("clip") != cur[-1].get("clip")
+            if long_gap or too_long or too_slow or new_clip:
                 flush()
         cur.append(w)
         if w["w"].endswith((".", "?", "!")) and len(text_of(cur)) > max_chars * 0.6:
@@ -125,3 +126,61 @@ def save(clips, dest=None):
         f.write_text(c["srt"], encoding="utf-8")
         written.append(str(f))
     return written
+
+
+def timeline_run(name=None, track=1, style="standard", preset=None, copy=False, add=True, log=print):
+    """Whisper subtitles for a Resolve timeline, cut to the edit, added on a new subtitle track."""
+    from . import caption_styles, resolve_bridge
+    from .config import SUPPORT
+    control.progress(3, "Reading the timeline")
+    tl = resolve_bridge.timeline_dialogue(name, "audio", track)
+    items = tl["items"]
+    if not items:
+        tl2 = resolve_bridge.timeline_dialogue(name, "video", 1)
+        items = tl2["items"]
+        log("No clips on that audio track, using V1's audio instead")
+    if not items:
+        raise RuntimeError("No clips found on that timeline/track.")
+    log(f"'{tl['timeline']}': {len(items)} clip(s), {tl['duration']:.0f}s")
+    words = []
+    for n, it in enumerate(items, 1):
+        control.progress(5 + 80 * n / len(items), f"Whisper: clip {n}/{len(items)}")
+        ws = transcribe.transcribe_range(it["src"], it["src_in"], it["src_out"])
+        for w in ws:
+            mid = (w["s"] + w["e"]) / 2
+            if it["src_in"] <= mid < it["src_out"]:
+                s = it["rec_in"] + (max(w["s"], it["src_in"]) - it["src_in"]) / it["speed"]
+                e = it["rec_in"] + (min(w["e"], it["src_out"]) - it["src_in"]) / it["speed"]
+                words.append({**w, "s": round(s, 3), "e": round(e, 3), "clip": n})
+    words.sort(key=lambda w: w["s"])
+    # overlapping clips on the same track/lanes can duplicate words: drop near-identical repeats
+    clean = []
+    for w in words:
+        if clean and w["w"] == clean[-1]["w"] and abs(w["s"] - clean[-1]["s"]) < 0.15:
+            continue
+        clean.append(w)
+    if not clean:
+        raise RuntimeError("Whisper didn't hear any speech on that track.")
+    out_dir = SUPPORT / "timeline-subs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in tl["timeline"]).strip()
+    srt = out_dir / f"{safe}.srt"
+    srt.write_text(make_srt(clean, "reel" if style == "reel" else "standard"), encoding="utf-8")
+    log(f"SRT written: {srt.name} ({len(clean)} words)")
+    layer = None
+    if style == "styled":
+        control.progress(88, "Rendering styled captions layer")
+        cfg = dict(caption_styles.PRESETS.get(preset or "gold-pop", caption_styles.PRESETS["gold-pop"]))
+        ch = captions.chunk(clean, cfg.get("max_words", 3), cfg.get("max_chars", 18))
+        ass = out_dir / f"{safe}.ass"
+        ass.write_text(caption_styles.to_ass(ch, tl["width"], tl["height"], cfg))
+        layer = caption_styles.render_layer(str(ass), str(out_dir / f"{safe}_captions.mov"),
+                                            tl["width"], tl["height"], tl["fps"], tl["duration"])
+    placed = None
+    if add:
+        control.progress(95, "Adding to Resolve")
+        placed = resolve_bridge.add_subtitles_to_timeline(tl["timeline"], str(srt), layer, copy, log)
+    control.progress(100, "Done")
+    return {"timeline": placed or tl["timeline"], "srt": str(srt), "words": len(clean),
+            "clips": len(items), "text": " ".join(w["w"] for w in clean)[:20000],
+            "srt_text": srt.read_text(encoding="utf-8")}

@@ -468,3 +468,97 @@ def queue_renders(names, out_dir, codec="H265", log=print, start=False):
         project.StartRendering(jobs, False)
         log(f"Rendering {len(jobs)} file(s) to {out_dir}")
     return jobs
+
+
+# ---------------------------------------------------------------- subtitles for an existing timeline
+def _find_timeline(project, name):
+    if not name:
+        return project.GetCurrentTimeline()
+    for i in range(1, project.GetTimelineCount() + 1):
+        t = project.GetTimelineByIndex(i)
+        if t.GetName() == name:
+            return t
+    return None
+
+
+def _speed(item):
+    try:
+        sp = item.GetSpeed() or {}
+        for k, v in (sp.items() if isinstance(sp, dict) else []):
+            if "speed" in k.lower() and isinstance(v, (int, float)) and v:
+                return float(v) / 100.0 if abs(v) > 5 else float(v)
+    except Exception:
+        pass
+    return 1.0
+
+
+def timeline_dialogue(name=None, track_type="audio", track=1):
+    """What's on one track of a timeline: [{src, src_in, src_out, rec_in, rec_out, speed}] in seconds,
+    record times relative to the timeline start."""
+    r = connect()
+    project = r.GetProjectManager().GetCurrentProject()
+    tl = _find_timeline(project, name)
+    if not tl:
+        raise ResolveError(f"Timeline '{name}' not found")
+    fps = float(tl_get(tl, "timelineFrameRate", 25) or 25)
+    t0 = tl.GetStartFrame()
+    out = []
+    for it in tl.GetItemListInTrack(track_type, int(track)) or []:
+        mpi = it.GetMediaPoolItem()
+        path = mpi.GetClipProperty("File Path") if mpi else None
+        if not path:
+            continue
+        sp = _speed(it)
+        rec_in = (it.GetStart() - t0) / fps
+        rec_out = (it.GetEnd() - t0) / fps
+        try:
+            src_in = float(it.GetSourceStartTime())
+        except Exception:
+            src_in = float(it.GetLeftOffset()) / fps
+        out.append({"src": path, "src_in": src_in, "src_out": src_in + (rec_out - rec_in) * sp,
+                    "rec_in": rec_in, "rec_out": rec_out, "speed": sp, "name": it.GetName()})
+    return {"timeline": tl.GetName(), "fps": fps, "width": int(tl_get(tl, "timelineResolutionWidth", 1920)),
+            "height": int(tl_get(tl, "timelineResolutionHeight", 1080)),
+            "duration": (tl.GetEndFrame() - t0) / fps, "items": out}
+
+
+def add_subtitles_to_timeline(name, srt_path, layer_path=None, copy=False, log=print):
+    """Put the Whisper SRT on a NEW subtitle track (and optional styled layer on a new top video track).
+    Nothing already on the timeline is moved or changed."""
+    r = connect()
+    project = r.GetProjectManager().GetCurrentProject()
+    tl = _find_timeline(project, name)
+    if not tl:
+        raise ResolveError(f"Timeline '{name}' not found")
+    if copy:
+        tl = tl.DuplicateTimeline(f"{tl.GetName()}_subs") or tl
+        log(f"Working on a copy: {tl.GetName()}")
+    project.SetCurrentTimeline(tl)
+    mp = project.GetMediaPool()
+    bin_rb = _folder(mp, mp.GetRootFolder(), "Reel Builder")
+    sbin = _folder(mp, bin_rb, "Subtitles")
+    mp.SetCurrentFolder(sbin)
+    start = tl.GetStartFrame()
+    fps = float(tl_get(tl, "timelineFrameRate", 25) or 25)
+    item = (mp.ImportMedia([srt_path]) or [None])[0]
+    if not item:
+        raise ResolveError("Resolve wouldn't import the SRT")
+    tl.AddTrack("subtitle")
+    sidx = tl.GetTrackCount("subtitle")
+    tl.SetCurrentTimecode(tc(start, fps))
+    ok = mp.AppendToTimeline([{"mediaPoolItem": item, "recordFrame": start, "trackIndex": sidx}])
+    if not ok:
+        mp.AppendToTimeline([item])
+    log(f"Subtitles added on subtitle track {sidx} of '{tl.GetName()}'")
+    if layer_path:
+        lay = (mp.ImportMedia([layer_path]) or [None])[0]
+        if lay:
+            tl.AddTrack("video")
+            vidx = tl.GetTrackCount("video")
+            mp.AppendToTimeline([{"mediaPoolItem": lay, "recordFrame": start, "trackIndex": vidx, "mediaType": 1}])
+            try:
+                tl.SetTrackEnable("subtitle", sidx, False)
+            except Exception:
+                pass
+            log(f"Styled captions layer added on V{vidx} (plain subtitle track kept for edits, switched off)")
+    return tl.GetName()

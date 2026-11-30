@@ -55,7 +55,8 @@ def chunk(words, max_words=3, max_chars=18, max_gap=0.45, blocked=()):
             flush()
             continue
         text_len = sum(len(x["w"]) + 1 for x in cur) + len(w["w"])
-        if cur and (len(cur) >= max_words or text_len > max_chars or w["s"] - cur[-1]["e"] > max_gap):
+        if cur and (len(cur) >= max_words or text_len > max_chars or w["s"] - cur[-1]["e"] > max_gap
+                    or (w.get("clip") is not None and w.get("clip") != cur[-1].get("clip"))):
             flush()
         cur.append(w)
         if w["w"].endswith((".", "?", "!", ",")):
