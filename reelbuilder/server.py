@@ -93,6 +93,36 @@ def app_status():
             "settings": config.load_settings()}
 
 
+MEDIA_EXT = {".mov", ".mp4", ".m4v", ".mxf", ".mts", ".mkv", ".avi", ".wav", ".mp3", ".m4a", ".aif", ".aiff"}
+_proxy_locks = {}
+
+
+def make_proxy(path):
+    """Low-res H.264 preview for files the built-in player can't decode (cached)."""
+    import hashlib
+    st = os.stat(path)
+    key = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    d = config.CACHE_DIR / "proxies"
+    d.mkdir(exist_ok=True)
+    out = d / f"{key}.mp4"
+    lock = _proxy_locks.setdefault(key, threading.Lock())
+    with lock:
+        if out.exists() and out.stat().st_size > 0:
+            return str(out)
+        tmp = d / f"{key}.part.mp4"
+        base = [media.FFMPEG, "-v", "error", "-y", "-i", path, "-vf", "scale=-2:720", "-map", "0:v:0", "-map", "0:a:0?",
+                "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart"]
+        hw = ["-c:v", "h264_videotoolbox", "-b:v", "6M"]
+        sw = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p"]
+        r = subprocess.run(base + (hw if platform.system() == "Darwin" else sw) + [str(tmp)], capture_output=True)
+        if r.returncode != 0 and platform.system() == "Darwin":
+            r = subprocess.run(base + sw + [str(tmp)], capture_output=True)
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.decode(errors="ignore")[-300:])
+        tmp.replace(out)
+    return str(out)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -108,6 +138,40 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+
+    def _file(self, path, ctype):
+        """Serve a file with HTTP Range support so the video player can scrub."""
+        size = os.path.getsize(path)
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        if rng and rng.startswith("bytes="):
+            a, _, b2 = rng[6:].partition("-")
+            if a:
+                start = int(a)
+                end = int(b2) if b2 else min(size - 1, start + 8 * 1024 * 1024 - 1)
+            else:
+                start = max(0, size - int(b2))
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        length = end - start + 1
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                left = length
+                while left > 0:
+                    chunk = f.read(min(1024 * 1024, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _json(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -171,11 +235,34 @@ class H(BaseHTTPRequestHandler):
                     return self._send(200, f.read_bytes(), "image/jpeg")
                 return self._send(403, {"error": "forbidden"})
             if p == "thumb":
-                fr = judge.grab(q["path"], float(q.get("t", 1)), width=int(q.get("w", 360)))
-                if fr and judge.cv2 is not None:
-                    ok, buf = judge.cv2.imencode(".jpg", fr[0], [judge.cv2.IMWRITE_JPEG_QUALITY, 75])
-                    return self._send(200, buf.tobytes(), "image/jpeg")
-                return self._send(404, {"error": "no frame"})
+                import hashlib
+                w = int(q.get("w", 360))
+                t = float(q.get("t", 1))
+                st = os.stat(q["path"])
+                key = hashlib.sha1(f"{q['path']}|{st.st_size}|{int(st.st_mtime)}|{t:.2f}|{w}".encode()).hexdigest()[:18]
+                tf = config.CACHE_DIR / "thumbs" / f"{key}.jpg"
+                if not tf.exists():
+                    tf.parent.mkdir(exist_ok=True)
+                    fr = judge.grab(q["path"], t, width=w)
+                    if not fr or judge.cv2 is None:
+                        return self._send(404, {"error": "no frame"})
+                    judge.cv2.imwrite(str(tf), fr[0], [judge.cv2.IMWRITE_JPEG_QUALITY, 75])
+                return self._send(200, tf.read_bytes(), "image/jpeg")
+            if p == "media":
+                f = q["path"]
+                if Path(f).suffix.lower() not in MEDIA_EXT or not os.path.isfile(f):
+                    return self._send(403, {"error": "not a media file"})
+                ext = Path(f).suffix.lower()
+                ctype = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/mp4", ".wav": "audio/wav",
+                         ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}.get(ext, "application/octet-stream")
+                return self._file(f, ctype)
+            if p == "proxy":
+                f = q["path"]
+                if Path(f).suffix.lower() not in MEDIA_EXT or not os.path.isfile(f):
+                    return self._send(403, {"error": "not a media file"})
+                return self._file(make_proxy(f), "video/mp4")
+            if p == "probe":
+                return self._send(200, media.probe(q["path"]))
             return self._send(404, {"error": "unknown"})
         except Exception as e:
             return self._send(500, {"error": str(e)})
@@ -187,6 +274,8 @@ class H(BaseHTTPRequestHandler):
             b = self._json()
             if p == "pick":
                 return self._send(200, pick(b.get("kind", "file"), b.get("prompt", "Choose"), b.get("types")))
+            if p == "probe_many":
+                return self._send(200, [media.probe(x) for x in b["paths"][:2000]])
             if p == "scan":
                 return self._send(200, {"task": task(_scan, b["folder"])})
             if p == "judge":

@@ -52,6 +52,15 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 .caps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.cap{cursor:pointer;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
 .cap.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.cap img{width:100%;display:block;aspect-ratio:9/16;object-fit:cover;background:#222}.cap div{padding:6px 8px;font-size:12px}
 .seg{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-bottom:1px solid var(--line)}.seg .t{font-size:13px}.seg .m{font-size:11px;color:var(--mut)}
+.cl{border:1px solid var(--line);border-radius:8px;max-height:460px;overflow:auto}
+.clr{display:grid;grid-template-columns:22px 120px 1fr 70px 110px 64px 90px;gap:10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
+.clr:hover{background:var(--panel2)}.clr img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:#000;cursor:pointer}.clr .nm{font-size:13px;cursor:pointer}.clr .nm:hover{color:var(--gold)}
+.clh{position:sticky;top:0;background:var(--panel);z-index:1;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+#player{position:fixed;inset:0;background:rgba(0,0,0,.86);z-index:50;display:flex;align-items:center;justify-content:center}
+#player .pb{width:min(1100px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+#player video{width:100%;max-height:62vh;background:#000;border-radius:8px;display:block}
+.strip{display:flex;gap:2px;margin-top:8px;position:relative;cursor:pointer;height:54px}.strip img{flex:1;min-width:0;height:54px;object-fit:cover;opacity:.75}
+.strip .ph{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--gold);pointer-events:none}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:6px 14px;font-size:13px}.kv div:nth-child(odd){color:var(--mut)}
 </style>
 </head>
@@ -85,6 +94,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
     </div>
     <div class="files" id="browser"></div>
     <div class="row small muted" style="margin-top:8px">Tip: click a folder to open it, then “Use this folder”, or tick single clips. <button class="btn sm" onclick="useFolder()">Use this folder</button></div>
+    <div class="cliphost" style="margin-top:14px"></div>
   </div>
 
   <div class="card">
@@ -173,6 +183,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
     <div class="row" style="margin-bottom:10px"><button class="btn sm" onclick="pickFolder()">Choose folder…</button><button class="btn sm" onclick="pickFiles()">Choose clips…</button><span class="muted small" id="qsrc">Uses the footage chosen in New edit</span></div>
     <label>What's it for? (optional)</label><textarea id="qnotes" style="min-height:70px" placeholder="45s Instagram reel for the gym's new class. Punchy, end on the offer."></textarea>
     <div class="grid g3" style="margin-top:10px"><div><label>Length (s)</label><input id="qlen" type="number" value="45"></div><div><label>Style for the build</label><select id="qstyle"></select></div><div style="align-self:end"><button class="btn gold" onclick="quickGo()">⚡ Suggest an edit</button></div></div>
+    <div class="cliphost" style="margin-top:14px"></div>
   </div>
   <div class="card hide" id="qrun"><div class="row" style="justify-content:space-between"><b id="qstage">Starting…</b><button class="btn sm" id="qcancel">Cancel</button></div><div class="prog"><i id="qbar" style="width:0%"></i></div><div class="log" id="qlog" style="max-height:140px"></div></div>
   <div id="qres"></div>
@@ -189,6 +200,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
       <div style="align-self:end"><label class="row small" style="text-transform:none;letter-spacing:0;margin:0"><input type="checkbox" id="sbsum" checked> Summarise each clip (one Claude call)</label></div>
       <div style="align-self:end"><button class="btn gold" onclick="subsGo()">Make subtitles</button></div>
     </div>
+    <div class="cliphost" style="margin-top:14px"></div>
   </div>
   <div class="card hide" id="sbrun"><div class="row" style="justify-content:space-between"><b id="sbstage">Starting…</b><button class="btn sm" id="sbcancel">Cancel</button></div><div class="prog"><i id="sbbar" style="width:0%"></i></div><div class="log" id="sblog" style="max-height:120px"></div></div>
   <div id="sbres"></div>
@@ -235,6 +247,16 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 </section>
 </main>
 </div>
+<div id="player" class="hide"><div class="pb">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px"><div><b id="pl-name"></b> <span class="muted small" id="pl-info"></span></div>
+   <div class="row"><button class="btn sm" onclick="plStep(-1)">← Prev clip</button><button class="btn sm" onclick="plStep(1)">Next clip →</button><button class="btn sm" onclick="closePlayer()">Close</button></div></div>
+  <video id="pl-v" controls playsinline preload="metadata"></video>
+  <div class="strip" id="pl-strip"><div class="ph" id="pl-ph"></div></div>
+  <div class="row small muted" style="justify-content:space-between;margin-top:8px"><span id="pl-time">0:00.00</span>
+   <span>Space play/pause · ←/→ one frame · Shift+←/→ 1s · J/K/L · ↑/↓ prev/next clip · Esc close</span>
+   <label class="row" style="margin:0;text-transform:none;letter-spacing:0"><input type="checkbox" id="pl-inc"> Use this clip</label></div>
+  <div class="small muted" id="pl-msg"></div>
+</div></div>
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -262,11 +284,11 @@ async function browse(p){S.cwd=p;const items=await api('ls?path='+encodeURICompo
   $('#browser').innerHTML=`<div class="f" onclick="browse('${esc(up)}')"><span>↰</span><span class="n muted">${esc(p)}</span></div>`+items.map(i=>i.type==='dir'
    ?`<div class="f" onclick="browse('${esc(i.path)}')"><span>▸</span><span class="n">${esc(i.name)}</span></div>`
    :`<div class="f"><input type="checkbox" ${S.files.has(i.path)?'checked':''} onclick="tog(event,'${esc(i.path)}')"><span class="n">${esc(i.name)}</span><span class="m">${i.size_mb} MB</span></div>`).join('');}
-function tog(e,p){e.stopPropagation();e.target.checked?S.files.add(p):S.files.delete(p);S.folder=null;srcinfo();}
-function useFolder(){if(S.cwd){S.folder=S.cwd;S.files.clear();srcinfo();browse(S.cwd);}}
+function tog(e,p){e.stopPropagation();e.target.checked?S.files.add(p):S.files.delete(p);S.folder=null;S.sel=new Set(S.files);srcinfo();clearTimeout(S._lt);S._lt=setTimeout(loadClipList,400);}
+function useFolder(){if(S.cwd){S.folder=S.cwd;S.files.clear();S.sel=null;srcinfo();browse(S.cwd);loadClipList();}}
 function srcinfo(){if($('#ssrc'))$('#ssrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';if($('#qsrc'))$('#qsrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
-async function pickFolder(){const r=await api('pick',{kind:'folder',prompt:'Choose the footage folder'});if(r[0]){S.folder=r[0].replace(/\/$/,'');S.files.clear();srcinfo();browse(S.folder);}}
-async function pickFiles(){const r=await api('pick',{kind:'file',prompt:'Choose clips'});r.forEach(p=>S.files.add(p));S.folder=null;srcinfo();}
+async function pickFolder(){const r=await api('pick',{kind:'folder',prompt:'Choose the footage folder'});if(r[0]){S.folder=r[0].replace(/\/$/,'');S.files.clear();S.sel=null;srcinfo();browse(S.folder);loadClipList();}}
+async function pickFiles(){const r=await api('pick',{kind:'file',prompt:'Choose clips'});if(!r.length)return;r.forEach(p=>S.files.add(p));S.folder=null;S.sel=new Set(S.files);srcinfo();loadClipList();}
 async function pickBrief(){const r=await api('pick',{kind:'file',prompt:'Choose the client brief'});if(r[0])$('#brief').value=r[0];}
 
 // ---------- formats
@@ -446,6 +468,61 @@ async function quickBuild(){const q=JSON.parse(JSON.stringify(S.q));q.suggestion
   const spec={name:q.suggestion.title,quick:q,style:$('#qstyle').value||'talk-reel',formats:[...S.fmts],resolutions:res,fps:+$('#fps').value,
     sources:q.clips.map(c=>c.path),length:+$('#qlen').value,grade_from:$('#gradefrom').value||undefined,build_in_resolve:true,scope_check:$('#scope').checked,...subsSpec()};
   const {id}=await api('jobs',spec);openJob(id);}
+
+// ---------- clip list + player
+S.clips=[];S.sort='name';S.filter='';
+async function loadClipList(){let list=[];
+  if(S.folder&&!S.files.size){$$('.cliphost').forEach(h=>h.innerHTML='<p class="small muted">Reading clips…</p>');const t=await api('scan',{folder:S.folder});
+    while(true){const r=await api('task/'+t.task);if(r.state!=='running'){list=r.result||[];break;}await new Promise(z=>setTimeout(z,500));}
+    S.sel=new Set(list.map(c=>c.path));}
+  else if(S.files.size){list=await api('probe_many',{paths:[...S.files]});if(!S.sel||!S.sel.size)S.sel=new Set(S.files);}
+  S.clips=list.filter(c=>!c.error);drawClipList();}
+function sortedClips(){let c=S.clips.filter(x=>!S.filter||x.name.toLowerCase().includes(S.filter));
+  const k={name:x=>x.name,date:x=>x.created||'',length:x=>-(x.duration||0),camera:x=>x.camera}[S.sort];return c.sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0);}
+function drawClipList(){const c=sortedClips(),n=S.clips.length,sel=S.clips.filter(x=>S.sel&&S.sel.has(x.path)).length;
+  const tot=S.clips.reduce((a,x)=>a+(x.duration||0),0);
+  const html=!n?'':`<div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${n} clip${n>1?'s':''} <span class="muted small">· ${sel} selected · ${fmtDur(tot)} total</span></b>
+   <div class="row"><input placeholder="Filter by name" style="width:160px" value="${esc(S.filter)}" oninput="S.filter=this.value.toLowerCase();drawClipList()">
+   <select style="width:auto" onchange="S.sort=this.value;drawClipList()">${['name','date','length','camera'].map(k=>`<option ${S.sort===k?'selected':''} value="${k}">Sort: ${k}</option>`).join('')}</select>
+   <button class="btn sm" onclick="selAllClips(true)">All</button><button class="btn sm" onclick="selAllClips(false)">None</button></div></div>
+   <div class="cl"><div class="clr clh"><span></span><span></span><span>Clip</span><span>Length</span><span>Format</span><span>FPS</span><span>Camera</span></div>
+   ${c.map(x=>{const i=S.clips.indexOf(x);return `<div class="clr"><input type="checkbox" ${S.sel.has(x.path)?'checked':''} onchange="togClip(${i},this.checked)">
+     <img loading="lazy" src="/api/thumb?w=240&t=${Math.min(1,(x.duration||2)/2).toFixed(2)}&path=${encodeURIComponent(x.path)}" onclick="openPlayer(${i})">
+     <span class="nm" onclick="openPlayer(${i})">${esc(x.name)}<div class="muted" style="font-size:11px">${x.created?esc(String(x.created).replace('T',' ').slice(0,16)):''}</div></span>
+     <span>${fmtDur(x.duration)}</span><span>${x.width||'?'}×${x.height||'?'}${x.open_gate?' OG':''}</span><span>${x.fps||''}</span><span>${esc(x.camera||'')}</span></div>`}).join('')}</div>`;
+  $$('.cliphost').forEach(h=>h.innerHTML=html);}
+function syncSel(){const all=S.clips.length&&S.clips.every(x=>S.sel.has(x.path));
+  if(S.folder&&all){S.files=new Set();}else{S.files=new Set(S.clips.filter(x=>S.sel.has(x.path)).map(x=>x.path));}
+  const t=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';['#srcinfo','#ssrc','#qsrc'].forEach(k=>{if($(k))$(k).textContent=t;});}
+function togClip(i,v){v?S.sel.add(S.clips[i].path):S.sel.delete(S.clips[i].path);syncSel();drawClipList();}
+function selAllClips(v){S.sel=new Set(v?S.clips.map(x=>x.path):[]);syncSel();drawClipList();}
+let PL={i:0,fps:25,proxy:false};
+function needsProxy(x){const pf=(x.pix_fmt||'');return (x.width||0)>4096||(x.height||0)>4096||pf.includes('422')||pf.includes('444')||['prores','dnxhd','mpeg2video'].includes(x.codec);}
+function useProxy(x,why){const v=$('#pl-v');if(PL.proxy)return;PL.proxy=true;const t=v.currentTime||0;
+  $('#pl-msg').textContent=(why||'Making a quick 720p preview copy')+' — first time only, then it\'s instant…';
+  v.src='/api/proxy?path='+encodeURIComponent(x.path);v.load();
+  v.onloadeddata=()=>{$('#pl-msg').textContent='Playing a 720p preview copy (your original file is untouched).';if(t)v.currentTime=t;v.onloadeddata=null;};v.play().catch(()=>{});}
+function openPlayer(i){PL.i=i;const x=S.clips[i];PL.fps=x.fps||25;PL.proxy=false;$('#player').classList.remove('hide');
+  $('#pl-name').textContent=x.name;$('#pl-info').textContent=`${fmtDur(x.duration)} · ${x.width}×${x.height} · ${x.fps}fps · ${x.codec||''}${x.pix_fmt&&x.pix_fmt.includes('422')?' 4:2:2':''} · ${x.camera||''}${x.log?' · V-Log (flat until graded)':''}`;
+  $('#pl-msg').textContent='';const v=$('#pl-v');v.onerror=null;v.onloadeddata=null;
+  if(needsProxy(x)){useProxy(x,'6K / 4:2:2 file: making a smooth 720p preview copy');}
+  else{v.src='/api/media?path='+encodeURIComponent(x.path);v.load();v.play().catch(()=>{});
+    v.onerror=()=>useProxy(x,"This file can't play directly: making a 720p preview copy");
+    v.onloadedmetadata=()=>{setTimeout(()=>{if(!PL.proxy&&v.videoWidth===0)useProxy(x,'No picture from this file: making a 720p preview copy');},800);};}
+  $('#pl-inc').checked=S.sel.has(x.path);$('#pl-inc').onchange=e=>togClip(i,e.target.checked);
+  const n=12,d=x.duration||1;$('#pl-strip').innerHTML=Array.from({length:n},(_,k)=>`<img loading="lazy" onerror="this.style.visibility='hidden'" src="/api/thumb?w=160&t=${Math.min(d-0.2,d*(k+0.5)/n).toFixed(2)}&path=${encodeURIComponent(x.path)}">`).join('')+'<div class="ph" id="pl-ph"></div>';}
+function closePlayer(){const v=$('#pl-v');v.pause();v.removeAttribute('src');v.load();$('#player').classList.add('hide');}
+function plStep(d){const c=sortedClips();let k=c.indexOf(S.clips[PL.i])+d;if(k<0||k>=c.length)return;openPlayer(S.clips.indexOf(c[k]));}
+$('#pl-strip').addEventListener('click',e=>{const v=$('#pl-v'),r=e.currentTarget.getBoundingClientRect();if(v.duration)v.currentTime=(e.clientX-r.left)/r.width*v.duration;});
+$('#pl-strip').addEventListener('mousemove',e=>{if(e.buttons!==1)return;const v=$('#pl-v'),r=e.currentTarget.getBoundingClientRect();if(v.duration)v.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*v.duration;});
+$('#pl-v').addEventListener('timeupdate',()=>{const v=$('#pl-v');if(!v.duration)return;$('#pl-ph').style.left=(v.currentTime/v.duration*100)+'%';
+  const t=v.currentTime;$('#pl-time').textContent=`${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')} / ${fmtDur(v.duration)}`;});
+document.addEventListener('keydown',e=>{if($('#player').classList.contains('hide')||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)&&e.target.type!=='checkbox')return;
+  const v=$('#pl-v'),f=1/PL.fps;
+  if(e.key==='Escape')closePlayer();else if(e.key===' '){e.preventDefault();v.paused?v.play():v.pause();}
+  else if(e.key==='ArrowRight'){e.preventDefault();v.pause();v.currentTime+=e.shiftKey?1:f;}else if(e.key==='ArrowLeft'){e.preventDefault();v.pause();v.currentTime-=e.shiftKey?1:f;}
+  else if(e.key==='ArrowDown'){e.preventDefault();plStep(1);}else if(e.key==='ArrowUp'){e.preventDefault();plStep(-1);}
+  else if(e.key==='k'){v.pause();}else if(e.key==='l'){v.playbackRate=v.paused?1:Math.min(4,v.playbackRate*2);v.play();}else if(e.key==='j'){v.currentTime-=2;}});
 
 // ---------- subtitles
 async function subsGo(){const body={style:$('#sbstyle').value,language:$('#sblang').value||undefined,summarise:$('#sbsum').checked};

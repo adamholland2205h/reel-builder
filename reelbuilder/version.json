@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "notes": [
-    "New Subtitles tab: Whisper SRT for one, several or all clips, with a short summary of what is said in each",
-    "Save SRTs next to the clips or into any folder; standard (2-line) or reel (short line) style; filler words removed",
-    "Language choice incl. auto-detect"
+    "Clip list for any folder or selection: thumbnails, length, format, fps, camera, date; filter, sort, tick to include",
+    "Click any clip to play it: scrub on the filmstrip, frame-by-frame with arrow keys, J/K/L, up/down for next clip",
+    "Heavy 6K / 4:2:2 files play from a quick 720p preview copy (originals untouched)"
   ]
 }
