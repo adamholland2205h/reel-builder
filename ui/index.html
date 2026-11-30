@@ -61,6 +61,10 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
 #player video{width:100%;max-height:62vh;background:#000;border-radius:8px;display:block}
 .strip{display:flex;gap:2px;margin-top:8px;position:relative;cursor:pointer;height:54px}.strip img{flex:1;min-width:0;height:54px;object-fit:cover;opacity:.75}
 .strip .ph{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--gold);pointer-events:none}
+.shots{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}.shot{flex:0 0 150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:11px}
+.shot img{width:150px;aspect-ratio:16/9;object-fit:cover;display:block;background:#000}.shot .b{padding:5px 7px}.shot .n{color:var(--gold);font-weight:700}
+.opseq{display:flex;gap:3px;flex-wrap:wrap;margin:8px 0}.opseq span{position:relative}.opseq img{width:74px;aspect-ratio:16/9;object-fit:cover;border-radius:3px;display:block}
+.opseq b{position:absolute;left:2px;top:1px;font-size:10px;color:var(--gold);background:rgba(0,0,0,.7);padding:0 3px;border-radius:2px}
 .kv{display:grid;grid-template-columns:160px 1fr;gap:6px 14px;font-size:13px}.kv div:nth-child(odd){color:var(--mut)}
 </style>
 </head>
@@ -71,6 +75,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
   <button data-p="new" class="on">＋ New edit</button>
   <button data-p="quick">⚡ Quick suggest</button>
   <button data-p="subs">❝ Subtitles</button>
+  <button data-p="review">◐ Review timeline</button>
   <button data-p="footage">▣ Footage &amp; clip judge</button>
   <button data-p="styles">✦ Edit styles</button>
   <button data-p="learn">◎ Learn a style</button>
@@ -218,6 +223,18 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
   </div>
   <div class="card hide" id="sbrun"><div class="row" style="justify-content:space-between"><b id="sbstage">Starting…</b><button class="btn sm" id="sbcancel">Cancel</button></div><div class="prog"><i id="sbbar" style="width:0%"></i></div><div class="log" id="sblog" style="max-height:120px"></div></div>
   <div id="sbres"></div>
+</section>
+
+<!-- REVIEW -->
+<section id="p-review" class="hide">
+  <h1>Review timeline</h1><p class="sub">Looks at the timeline open in Resolve: every shot, what's said, the pacing. Claude gives honest feedback and a few different ways to cut it. Build any option as a new timeline next to yours.</p>
+  <div class="card">
+    <div class="grid g3"><div><label>Timeline</label><select id="rvname"></select></div><div><label>Target length for options (s, optional)</label><input id="rvlen" type="number" placeholder="e.g. 30"></div>
+      <div style="align-self:end"><button class="btn gold" onclick="reviewGo()">Review &amp; suggest edits</button></div></div>
+    <label style="margin-top:12px">Anything to focus on? (optional)</label><textarea id="rvnotes" style="min-height:60px" placeholder="Client wants it punchier and to end on the offer. Feels slow in the middle."></textarea>
+    <div class="hide" id="rvrun" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b id="rvstage">Starting…</b><button class="btn sm" id="rvcancel">Cancel</button></div><div class="prog"><i id="rvbar" style="width:0%"></i></div><div class="log" id="rvlog" style="max-height:110px"></div></div>
+  </div>
+  <div id="rvres"></div>
 </section>
 
 <!-- FOOTAGE -->
@@ -546,8 +563,8 @@ document.addEventListener('keydown',e=>{if($('#player').classList.contains('hide
   else if(e.key==='k'){v.pause();}else if(e.key==='l'){v.playbackRate=v.paused?1:Math.min(4,v.playbackRate*2);v.play();}else if(e.key==='j'){v.currentTime-=2;}});
 
 // ---------- timeline subtitles
-function fillTl(){const t=(S.status&&S.status.resolve&&S.status.resolve.timelines)||[];const el=$('#tlname');if(!el)return;const cur=el.value;
-  el.innerHTML='<option value="">Current timeline</option>'+t.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+function fillTl(){const t=(S.status&&S.status.resolve&&S.status.resolve.timelines)||[];
+  ['#tlname','#rvname'].forEach(id=>{const el=$(id);if(!el)return;const cur=el.value;el.innerHTML='<option value="">Current timeline</option>'+t.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('');});
   if(S.presets&&$('#tlpreset')&&!$('#tlpreset').options.length)$('#tlpreset').innerHTML=S.presets.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');}
 async function tlSubsGo(){if(!(S.status&&S.status.resolve&&S.status.resolve.ok))return alert('Open DaVinci Resolve with your project first.');
   $('#tlrun').classList.remove('hide');$('#tlres').innerHTML='';
@@ -557,6 +574,27 @@ async function tlSubsGo(){if(!(S.status&&S.status.resolve&&S.status.resolve.ok))
     <div class="row"><button class="btn sm" onclick="tlSaveSrt()">Save SRT…</button><button class="btn sm" onclick="api('reveal',{path:'${esc(r.srt)}'})">Show SRT in Finder</button></div>
     <details style="margin-top:8px"><summary class="small muted" style="cursor:pointer">What was said</summary><div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(r.text)}</div></details>`;}});}
 async function tlSaveSrt(){const r=await api('subs/timeline/save',{job:S.tlJob});if(r.written&&r.written.length)alert('Saved: '+r.written[0]);}
+
+// ---------- review timeline
+function shotThumb(sh,w){return `/api/thumb?w=${w||240}&t=${((sh.src_in+sh.src_out)/2).toFixed(2)}&path=${encodeURIComponent(sh.src)}`;}
+async function reviewGo(){if(!(S.status&&S.status.resolve&&S.status.resolve.ok))return alert('Open DaVinci Resolve with your project first.');
+  $('#rvrun').classList.remove('hide');$('#rvres').innerHTML='';
+  const {id}=await api('review',{timeline:$('#rvname').value,notes:$('#rvnotes').value,length:+$('#rvlen').value||undefined});S.rvJob=id;
+  track(id,{bar:'#rvbar',stage:'#rvstage',log:'#rvlog',cancel:'#rvcancel',done:j=>{if(j.state==='done'){S.rv=j.result;drawReview();}else $('#rvres').innerHTML=`<p class="v-reject">${esc((j.result||{}).error||j.state)}</p>`;}});}
+function drawReview(){const r=S.rv,v=r.review||{},by={};r.shots.forEach(s=>by[s.n]=s);
+  const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+  $('#rvres').innerHTML=`<div class="card"><h2 style="margin-top:0">${esc(r.timeline)} <span class="muted small">· ${r.shots.length} shots · ${fmtDur(r.duration)}</span></h2>
+   <p>${esc(v.summary||'')}</p><div class="grid g3"><div><b class="v-good small">Working</b><ul class="small">${li(v.strengths)}</ul></div>
+   <div><b class="v-reject small">Problems</b><ul class="small">${li(v.problems)}</ul></div><div><b class="small" style="color:var(--gold)">Quick fixes</b><ul class="small">${li(v.quick_fixes)}</ul></div></div>
+   <h2>Your cut, shot by shot</h2><div class="shots">${r.shots.map(sh=>`<div class="shot"><img loading="lazy" src="${shotThumb(sh)}" onclick="api('open',{path:'${esc(sh.src)}',how:'quicktime'})" style="cursor:pointer">
+     <div class="b"><span class="n">#${sh.n}</span> ${sh.dur}s<div class="muted">${esc((sh.text||'(no speech)').slice(0,90))}</div></div></div>`).join('')}</div></div>
+   ${(v.options||[]).map((o,k)=>`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${k+1}. ${esc(o.name)}</h2><span class="muted small">~${o.calc_seconds||o.est_seconds}s · ${(o.shots||[]).length} shots</span></div>
+     <p class="small" style="margin:6px 0">${esc(o.idea||'')}</p>
+     <div class="opseq">${(o.shots||[]).map(x=>by[x.n]?`<span title="${esc(by[x.n].text||'')}"><img loading="lazy" src="${shotThumb(by[x.n],160)}"><b>#${x.n}${(+x.trim_start||+x.trim_end)?'✂':''}</b></span>`:'').join('')}</div>
+     <p class="small muted">${esc(o.why||'')}</p>
+     <div class="row"><button class="btn gold sm" onclick="buildOption(${k},this)">Build as new timeline</button><span class="small muted" id="rvb${k}"></span></div></div>`).join('')}`;}
+async function buildOption(k,btn){btn.disabled=true;const {id}=await api('review/build',{job:S.rvJob,option:k});
+  track(id,{stage:'#rvb'+k,done:j=>{btn.disabled=false;$('#rvb'+k).innerHTML=j.state==='done'?`<span class="v-good">Built: ${esc((j.result.timelines||[]).join(', '))}</span>`:`<span class="v-reject">${esc((j.result||{}).error||j.state)}</span>`;}});}
 
 // ---------- subtitles
 async function subsGo(){const body={style:$('#sbstyle').value,language:$('#sblang').value||undefined,summarise:$('#sbsum').checked};

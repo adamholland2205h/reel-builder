@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "notes": [
-    "Subtitles for a Resolve timeline: Whisper reads the clips already on your timeline (only the parts you used) and adds subtitles on a new subtitle track, cut to your edit",
-    "Plain, short reel lines, or styled captions layer; option to work on a copy of the timeline",
-    "Handles trimmed and speed-changed clips; lines break at cuts"
+    "New Review timeline tab: reads the timeline open in Resolve (every shot, what is said, pacing) and Claude gives feedback plus 2-4 different edit options",
+    "Build any option as a new timeline next to yours, with the same settings and grade as the original",
+    "Click any shot to watch it in QuickTime"
   ]
 }

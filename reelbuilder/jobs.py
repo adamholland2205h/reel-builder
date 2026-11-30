@@ -15,7 +15,7 @@ import platform
 import shutil
 import subprocess
 
-from . import brain, control, judge, media, planner, quick, subs, resolve_bridge, styles, transcribe
+from . import brain, control, judge, media, planner, quick, review, subs, resolve_bridge, styles, transcribe
 from .config import JOBS_DIR, load_settings
 
 RUNNING = {}
@@ -277,6 +277,42 @@ def start_timeline_subs(name, track=1, style="standard", preset=None, copy=False
         j.save()
 
     return enqueue(j, work)
+
+
+def _simple_job(spec, fn, done_msg):
+    j = Job(spec)
+
+    def work():
+        try:
+            j.state = "running"
+            j.save()
+            j.result = fn(j.log)
+            j.state = "done"
+            j.progress = 100
+            j.log(done_msg + " ✓")
+            notify("Reel Builder", done_msg)
+        except control.Cancelled:
+            j.state = "cancelled"
+        except Exception as e:
+            j.state = "error"
+            j.result = {"error": str(e)}
+            with open(j.logf, "a") as f:
+                f.write(f"ERROR: {e}\n{traceback.format_exc()[-800:]}\n")
+        j.save()
+
+    return enqueue(j, work)
+
+
+def start_review(name=None, notes="", length=None):
+    return _simple_job({"name": f"Review: {name or 'current timeline'}", "kind": "review"},
+                       lambda log: review.analyse(name, notes, length, log), "Timeline review ready")
+
+
+def start_build_option(review_job_id, k):
+    res = get(review_job_id).get("result", {})
+    op = res.get("review", {}).get("options", [])[k]
+    return _simple_job({"name": f"Build option: {op.get('name')}", "kind": "build-option"},
+                       lambda log: {"timelines": review.build_option(res, k, log)}, f"Built '{op.get('name')}' in Resolve")
 
 
 def start_quick(paths, notes, length, formats):

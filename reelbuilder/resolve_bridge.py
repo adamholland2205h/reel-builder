@@ -246,6 +246,16 @@ def build(reels, job, log):
                     "timelineResolutionHeight": str(rl["height"]),
                     "timelineInputResMismatchBehavior": "scaleToFill",
                     **grading.TIMELINE_COLOUR}
+        if rl.get("copy_settings_from"):   # rebuilt options match the original timeline exactly
+            orig = _find_timeline(project, rl["copy_settings_from"])
+            try:
+                ost = (orig.GetSettings() or {}) if orig else {}
+                keep = {k: v for k, v in ost.items() if k.startswith(("timeline", "colorSpace", "separateColorSpace",
+                                                                       "useColorSpaceAware", "superScale"))}
+                if keep:
+                    settings = {"useCustomSettings": "1", **keep}
+            except Exception as e:
+                log(f"  couldn't copy timeline settings: {e}")
         tl_set(tl, settings, log)
         start = tl.GetStartFrame()
         highlight = bool(rl.get("music_wav")) and not rl.get("srt")
@@ -287,7 +297,7 @@ def build(reels, job, log):
                     g.SetProperty("AudioVolumeEnabled", True)          # natural sound under the music
                     g.SetProperty("AudioVolume", float(rl["nat_sound_db"]))
                     continue
-                if g and g.GetTrackTypeAndIndex()[0] == "audio" and not highlight:
+                if g and g.GetTrackTypeAndIndex()[0] == "audio" and not highlight and not rl.get("keep_audio"):
                     g.SetProperty("AudioVolumeEnabled", True)
                     g.SetProperty("AudioVolume", float(s.get("dialogue_gain_db", 3.0)))
                     amt = min(int(s.get("voice_isolation", 20)), VOICE_ISOLATION_MAX)

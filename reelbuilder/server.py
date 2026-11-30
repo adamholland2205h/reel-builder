@@ -304,6 +304,11 @@ class H(BaseHTTPRequestHandler):
                 paths = b.get("paths") or media.scan_videos(b["folder"])
                 return self._send(200, {"id": jobs.start_subs(paths, b.get("style", "standard"),
                                                               b.get("summarise", True), b.get("language") or None)})
+            if p == "review":
+                return self._send(200, {"id": jobs.start_review(b.get("timeline") or None, b.get("notes", ""),
+                                                                b.get("length") or None)})
+            if p == "review/build":
+                return self._send(200, {"id": jobs.start_build_option(b["job"], int(b["option"]))})
             if p == "subs/timeline":
                 return self._send(200, {"id": jobs.start_timeline_subs(b.get("timeline") or None, int(b.get("track", 1)),
                                                                        b.get("style", "standard"), b.get("preset"),
