@@ -53,13 +53,33 @@ def _get(url, timeout=20):
         raise RuntimeError(f"{first}; curl: {r.stderr.decode(errors='ignore').strip()[:200]}")
 
 
+def _latest_sha():
+    """Newest commit on main, straight from GitHub's API (no CDN cache)."""
+    try:
+        return json.loads(_get(f"https://api.github.com/repos/{REPO}/commits/{BRANCH}"))["sha"]
+    except Exception:
+        return None
+
+
+def _meta(sha=None):
+    ref = sha or BRANCH
+    # API contents endpoint first (never stale), then the raw CDN as a fallback
+    try:
+        j = json.loads(_get(f"https://api.github.com/repos/{REPO}/contents/reelbuilder/version.json?ref={ref}"))
+        import base64
+        return json.loads(base64.b64decode(j["content"]))
+    except Exception:
+        return json.loads(_get(f"https://raw.githubusercontent.com/{REPO}/{ref}/reelbuilder/version.json?t={int(time.time())}"))
+
+
 def check():
     try:
-        meta = json.loads(_get(f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/reelbuilder/version.json?t={int(time.time())}"))
+        sha = _latest_sha()
+        meta = _meta(sha)
     except Exception as e:
         return {"ok": False, "current": VERSION, "message": f"Couldn't check for updates ({e})"}
     latest = meta.get("version", "0")
-    return {"ok": True, "current": VERSION, "latest": latest, "notes": meta.get("notes", []),
+    return {"ok": True, "current": VERSION, "latest": latest, "notes": meta.get("notes", []), "sha": sha,
             "available": _vtuple(latest) > _vtuple(VERSION), "backups": backups()}
 
 
@@ -125,7 +145,8 @@ def install(log=print):
     log(f"Updating {VERSION} → {info['latest']}…")
     bk = _backup()
     log(f"Backed up current version to {bk.name}")
-    data = _get(f"https://codeload.github.com/{REPO}/zip/refs/heads/{BRANCH}", timeout=120)
+    ref = info.get("sha") or f"refs/heads/{BRANCH}"   # exact commit, so a cached old zip can't sneak in
+    data = _get(f"https://codeload.github.com/{REPO}/zip/{ref}", timeout=120)
     tmp = SUPPORT / "update_tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     with zipfile.ZipFile(io.BytesIO(data)) as z:
