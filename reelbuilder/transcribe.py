@@ -61,6 +61,8 @@ def transcribe(src, progress=None, model=None, language=None):
     s = load_settings()
     model = model or s["whisper_model"]
     language = language or s.get("language") or None
+    if language == "auto":
+        language = None
     key = cache_key(src)
     cf = CACHE_DIR / f"words_{key}_{model}.json"
     if cf.exists():

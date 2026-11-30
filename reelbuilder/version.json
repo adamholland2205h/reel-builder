@@ -1,7 +1,8 @@
 {
-  "version": "1.3.1",
+  "version": "1.4.0",
   "notes": [
-    "Update check asks GitHub directly, so new versions show up straight away",
-    "Includes 1.3: H.265 export always queued, Export H.265 now button, render-after-build option"
+    "New Subtitles tab: Whisper SRT for one, several or all clips, with a short summary of what is said in each",
+    "Save SRTs next to the clips or into any folder; standard (2-line) or reel (short line) style; filler words removed",
+    "Language choice incl. auto-detect"
   ]
 }

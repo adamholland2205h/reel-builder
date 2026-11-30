@@ -61,6 +61,7 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
   <div class="brand">ADAMTE MEDIA<small>Reel Builder <span id="ver"></span></small></div>
   <button data-p="new" class="on">＋ New edit</button>
   <button data-p="quick">⚡ Quick suggest</button>
+  <button data-p="subs">❝ Subtitles</button>
   <button data-p="footage">▣ Footage &amp; clip judge</button>
   <button data-p="styles">✦ Edit styles</button>
   <button data-p="learn">◎ Learn a style</button>
@@ -177,6 +178,22 @@ input[type=range]{padding:0;accent-color:var(--gold)}input[type=checkbox]{width:
   <div id="qres"></div>
 </section>
 
+<!-- SUBTITLES -->
+<section id="p-subs" class="hide">
+  <h1>Subtitles</h1><p class="sub">Makes an SRT for every clip with Whisper (on your Mac, free) and sums up what's said in each. Save one, a few, or all of them.</p>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px"><button class="btn sm" onclick="pickFolder()">Choose folder…</button><button class="btn sm" onclick="pickFiles()">Choose clips…</button><span class="muted small" id="ssrc">Uses the footage chosen in New edit</span></div>
+    <div class="grid g4">
+      <div><label>Subtitle style</label><select id="sbstyle"><option value="standard">Standard (2 lines, ~42 chars)</option><option value="reel">Reel (short 2-4 word lines)</option></select></div>
+      <div><label>Language</label><select id="sblang"><option value="">Settings default</option><option value="auto">Detect automatically</option><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pl">Polish</option></select></div>
+      <div style="align-self:end"><label class="row small" style="text-transform:none;letter-spacing:0;margin:0"><input type="checkbox" id="sbsum" checked> Summarise each clip (one Claude call)</label></div>
+      <div style="align-self:end"><button class="btn gold" onclick="subsGo()">Make subtitles</button></div>
+    </div>
+  </div>
+  <div class="card hide" id="sbrun"><div class="row" style="justify-content:space-between"><b id="sbstage">Starting…</b><button class="btn sm" id="sbcancel">Cancel</button></div><div class="prog"><i id="sbbar" style="width:0%"></i></div><div class="log" id="sblog" style="max-height:120px"></div></div>
+  <div id="sbres"></div>
+</section>
+
 <!-- FOOTAGE -->
 <section id="p-footage" class="hide">
   <h1>Footage &amp; clip judge</h1><p class="sub">Scores every clip locally (sharpness, shake, exposure, people, Apple aesthetics) using your reject rules. Free, nothing leaves the Mac.</p>
@@ -247,7 +264,7 @@ async function browse(p){S.cwd=p;const items=await api('ls?path='+encodeURICompo
    :`<div class="f"><input type="checkbox" ${S.files.has(i.path)?'checked':''} onclick="tog(event,'${esc(i.path)}')"><span class="n">${esc(i.name)}</span><span class="m">${i.size_mb} MB</span></div>`).join('');}
 function tog(e,p){e.stopPropagation();e.target.checked?S.files.add(p):S.files.delete(p);S.folder=null;srcinfo();}
 function useFolder(){if(S.cwd){S.folder=S.cwd;S.files.clear();srcinfo();browse(S.cwd);}}
-function srcinfo(){if($('#qsrc'))$('#qsrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
+function srcinfo(){if($('#ssrc'))$('#ssrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';if($('#qsrc'))$('#qsrc').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'Uses the footage chosen in New edit';$('#srcinfo').textContent=S.files.size?`${S.files.size} clip(s) selected`:S.folder?`Folder: ${S.folder}`:'No footage selected';}
 async function pickFolder(){const r=await api('pick',{kind:'folder',prompt:'Choose the footage folder'});if(r[0]){S.folder=r[0].replace(/\/$/,'');S.files.clear();srcinfo();browse(S.folder);}}
 async function pickFiles(){const r=await api('pick',{kind:'file',prompt:'Choose clips'});r.forEach(p=>S.files.add(p));S.folder=null;srcinfo();}
 async function pickBrief(){const r=await api('pick',{kind:'file',prompt:'Choose the client brief'});if(r[0])$('#brief').value=r[0];}
@@ -429,6 +446,29 @@ async function quickBuild(){const q=JSON.parse(JSON.stringify(S.q));q.suggestion
   const spec={name:q.suggestion.title,quick:q,style:$('#qstyle').value||'talk-reel',formats:[...S.fmts],resolutions:res,fps:+$('#fps').value,
     sources:q.clips.map(c=>c.path),length:+$('#qlen').value,grade_from:$('#gradefrom').value||undefined,build_in_resolve:true,scope_check:$('#scope').checked,...subsSpec()};
   const {id}=await api('jobs',spec);openJob(id);}
+
+// ---------- subtitles
+async function subsGo(){const body={style:$('#sbstyle').value,language:$('#sblang').value||undefined,summarise:$('#sbsum').checked};
+  if(S.files.size)body.paths=[...S.files];else if(S.folder)body.folder=S.folder;else return alert('Choose a folder or clips first.');
+  $('#sbrun').classList.remove('hide');$('#sbres').innerHTML='';const {id}=await api('subs',body);S.subsJob=id;
+  track(id,{bar:'#sbbar',stage:'#sbstage',log:'#sblog',cancel:'#sbcancel',done:j=>{if(j.state==='done'){S.sb=j.result;drawSubs();}else if(j.result&&j.result.error)$('#sbres').innerHTML=`<p class="v-reject">${esc(j.result.error)}</p>`;}});}
+function fmtDur(s){s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function drawSubs(){const c=S.sb.clips||[];
+  $('#sbres').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${c.length} clip(s)</h2><div class="row">
+    <button class="btn sm" onclick="sbSelAll(true)">Select all</button><button class="btn sm" onclick="sbSelAll(false)">Select none</button>
+    <button class="btn sm" onclick="copySummaries()">Copy summaries</button>
+    <button class="btn sm" onclick="sbSave(null)">Save selected next to clips</button><button class="btn gold sm" onclick="sbSave('pick')">Save selected to folder…</button></div></div>
+    <p class="small muted" id="sbmsg"></p>
+    ${c.map((x,i)=>`<div class="seg"><input type="checkbox" class="sbsel" data-i="${i}" ${x.srt?'checked':'disabled'}><div>
+      <div class="t"><b>${esc(x.name)}</b> <span class="muted small">${fmtDur(x.duration)} · ${x.words} words${(x.tags||[]).length?' · '+x.tags.map(esc).join(', '):''}</span></div>
+      <div class="small" style="margin:4px 0">${esc(x.summary||'')}</div>
+      ${x.text?`<details><summary class="small muted" style="cursor:pointer">Transcript</summary><div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(x.text)}</div></details>`:''}</div>
+      <div class="row">${x.srt?`<button class="btn sm" onclick="sbSave(null,[${i}])">Save SRT</button><button class="btn sm" onclick="sbSave('pick',[${i}])">Save to…</button>`:''}</div></div>`).join('')}</div>`;}
+function sbSelAll(v){$$('.sbsel').forEach(b=>{if(!b.disabled)b.checked=v;});}
+async function sbSave(dest,idx){const c=S.sb.clips;const ii=idx||$$('.sbsel').filter(b=>b.checked).map(b=>+b.dataset.i);if(!ii.length)return alert('Tick at least one clip.');
+  const r=await api('subs/save',{job:S.subsJob,paths:ii.map(i=>c[i].path),dest:dest||undefined});if(r.cancelled)return;if(r.error)return alert(r.error);
+  $('#sbmsg').innerHTML=`Saved ${r.written.length} SRT file(s). <a href="#" onclick="api('reveal',{path:'${esc(r.written[0]||'')}'});return false">Show in Finder</a>`;}
+function copySummaries(){const t=(S.sb.clips||[]).map(x=>`${x.name} (${fmtDur(x.duration)}): ${x.summary}`).join('\n');navigator.clipboard.writeText(t).then(()=>{$('#sbmsg').textContent='Summaries copied.';},()=>alert(t));}
 
 // ---------- remember last settings
 async function restoreLast(){const l=await api('lastjob');if(!l||!l.formats)return;S.fmts=new Set(l.formats);drawFmts();

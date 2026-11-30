@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import updater, caption_styles, brain, config, jobs, judge, learn, media, music, resolve_bridge, styles, transcribe, vision_mac
+from . import subs, updater, caption_styles, brain, config, jobs, judge, learn, media, music, resolve_bridge, styles, transcribe, vision_mac
 
 UI = Path(__file__).resolve().parent.parent / "ui"
 TASKS = {}
@@ -211,6 +211,22 @@ class H(BaseHTTPRequestHandler):
                 paths = b.get("paths") or media.scan_videos(b["folder"])
                 return self._send(200, {"id": jobs.start_quick(paths, b.get("notes", ""), b.get("length", 45),
                                                                b.get("formats", ["9:16"]))})
+            if p == "subs":
+                paths = b.get("paths") or media.scan_videos(b["folder"])
+                return self._send(200, {"id": jobs.start_subs(paths, b.get("style", "standard"),
+                                                              b.get("summarise", True), b.get("language") or None)})
+            if p == "subs/save":
+                jd = jobs.get(b["job"])
+                clips = jd.get("result", {}).get("clips", [])
+                if b.get("paths"):
+                    clips = [c for c in clips if c["path"] in set(b["paths"])]
+                dest = b.get("dest")
+                if dest == "pick":
+                    got = pick("folder", "Save the SRT files to…")
+                    if not got:
+                        return self._send(200, {"written": [], "cancelled": True})
+                    dest = got[0]
+                return self._send(200, {"written": subs.save(clips, dest)})
             if p.startswith("jobs/") and p.endswith("/cancel"):
                 return self._send(200, {"ok": jobs.cancel(p.split("/")[1])})
             if p.startswith("jobs/") and p.endswith("/delete"):

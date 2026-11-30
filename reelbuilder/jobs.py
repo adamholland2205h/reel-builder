@@ -15,7 +15,7 @@ import platform
 import shutil
 import subprocess
 
-from . import brain, control, judge, media, planner, quick, resolve_bridge, styles, transcribe
+from . import brain, control, judge, media, planner, quick, subs, resolve_bridge, styles, transcribe
 from .config import JOBS_DIR, load_settings
 
 RUNNING = {}
@@ -229,6 +229,30 @@ class Job:
 def start(spec):
     j = Job(spec)
     return enqueue(j, j.run)
+
+
+def start_subs(paths, style="standard", summarise=True, language=None):
+    j = Job({"name": f"Subtitles ({len(paths)} clip{'s' if len(paths) != 1 else ''})", "kind": "subs", "sources": paths})
+
+    def work():
+        try:
+            j.state = "running"
+            j.save()
+            j.result = subs.run(paths, style, summarise, language, log=j.log)
+            j.state = "done"
+            j.progress = 100
+            j.log("Subtitles ready ✓")
+            notify("Reel Builder", f"Subtitles ready for {len(paths)} clip(s)")
+        except control.Cancelled:
+            j.state = "cancelled"
+        except Exception as e:
+            j.state = "error"
+            j.result = {"error": str(e)}
+            with open(j.logf, "a") as f:
+                f.write(f"ERROR: {e}\n")
+        j.save()
+
+    return enqueue(j, work)
 
 
 def start_quick(paths, notes, length, formats):
