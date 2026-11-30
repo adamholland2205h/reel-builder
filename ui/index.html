@@ -270,7 +270,7 @@ $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classLi
   if(b.dataset.p==='jobs')loadJobs();if(b.dataset.p==='styles')loadStyles();if(b.dataset.p==='settings')loadSettings();});
 
 async function status(){const s=await api('status');S.status=s;
-  $('#stat').innerHTML=`<div><span class="dot ${s.brain.ok&&s.brain.verified!==false?'ok':''}"></span>Claude Code ${!s.brain.ok?'— not installed':s.brain.verified===false?'— sign in needed':'(Max plan)'}</div>
+  $('#stat').innerHTML=`<div><span class="dot ${s.brain.verified===true?'ok':''}" style="${s.brain.ok&&s.brain.verified==null?'background:var(--warn)':''}"></span>Claude Code ${!s.brain.ok?'— not installed':s.brain.verified===false?'— sign in needed':s.brain.verified===true?'(Max plan) ✓':'— checking…'}</div>
   <div><span class="dot ${s.resolve.ok?'ok':''}"></span>Resolve ${s.resolve.ok?esc(s.resolve.project||''):'— not open'}</div>
   <div><span class="dot ${s.whisper?'ok':''}"></span>Whisper ${esc(s.whisper||'missing')}</div>
   <div><span class="dot ${s.apple_vision?'ok':''}"></span>Apple Vision ${s.apple_vision?'on':'off'}</div><div style="opacity:.6">v${s.version}</div>`;$('#ver').textContent='v'+s.version;

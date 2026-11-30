@@ -1,7 +1,6 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "notes": [
-    "Fix: Claude Code showed \"not signed in\" when opened from the Dock; it now uses your Terminal sign-in (API keys still blocked)",
-    "Settings: Test connection and Open sign-in buttons for Claude Code"
+    "Claude Code status light is now checked properly at startup: amber while checking, green only when it really works, red if sign-in is needed"
   ]
 }

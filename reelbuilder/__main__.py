@@ -11,6 +11,11 @@ def main():
     srv = serve(int(os.environ.get("REELBUILDER_PORT", 0)))
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        from . import brain
+        brain.background_check()
+    except Exception:
+        pass
     if "--browser" not in sys.argv:
         try:
             import webview

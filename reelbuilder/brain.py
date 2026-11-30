@@ -87,7 +87,21 @@ def _env():
     return env
 
 
-_VERIFIED = {"ok": None}
+_VERIFIED = {"ok": None, "checking": False}
+
+
+def background_check():
+    """Prove the sign-in once at startup (tiny call), so the status light is real, not a guess."""
+    import threading
+
+    def run():
+        _VERIFIED["checking"] = True
+        try:
+            if find_cli():
+                test_login()
+        finally:
+            _VERIFIED["checking"] = False
+    threading.Thread(target=run, daemon=True).start()
 
 
 def test_login():
@@ -119,7 +133,7 @@ def status():
         r = subprocess.run([cli, "--version"], capture_output=True, text=True, timeout=20, env=_env())
         ok = r.returncode == 0
         return {"ok": ok, "cli": cli, "version": r.stdout.strip() or r.stderr.strip(),
-                "verified": _VERIFIED["ok"]}
+                "verified": _VERIFIED["ok"], "checking": _VERIFIED["checking"]}
     except Exception as e:
         return {"ok": False, "cli": cli, "message": str(e)}
 
