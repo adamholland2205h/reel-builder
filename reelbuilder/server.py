@@ -320,6 +320,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": jobs.cancel(p.split("/")[1])})
             if p.startswith("jobs/") and p.endswith("/delete"):
                 return self._send(200, {"ok": jobs.delete(p.split("/")[1])})
+            if p == "claude/test":
+                return self._send(200, brain.test_login())
+            if p == "claude/login":
+                return self._send(200, brain.open_login())
             if p == "open":   # play with macOS itself: QuickTime, Quick Look or Finder
                 f = b["path"]
                 if platform.system() == "Darwin" and os.path.isfile(f):

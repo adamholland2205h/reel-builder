@@ -1,8 +1,7 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "notes": [
-    "Clicking a clip now opens it in QuickTime (instant, no preview copies)",
-    "Each clip has buttons for QuickTime, Quick Look and Show in Finder",
-    "Settings: choose what clicking a clip does (QuickTime, Quick Look or the in-app player)"
+    "Fix: Claude Code showed \"not signed in\" when opened from the Dock; it now uses your Terminal sign-in (API keys still blocked)",
+    "Settings: Test connection and Open sign-in buttons for Claude Code"
   ]
 }

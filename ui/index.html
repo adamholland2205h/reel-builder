@@ -410,7 +410,10 @@ async function loadSettings(){const s=await api('settings');const st=S.status||a
   <div><label>After building</label><select id="s-ar"><option value="0" ${s.auto_render?'':'selected'}>Queue H.265 (I press Render)</option><option value="1" ${s.auto_render?'selected':''}>Render H.265 straight away</option></select></div>
   <div><label>Music loudness (LUFS)</label><input id="s-lufs" type="number" step="0.5" value="${s.music_lufs}"></div><div><label>Claude Code path (optional)</label><input id="s-cli" value="${esc(s.claude_cli)}"></div></div>
   <div class="row" style="margin-top:14px"><button class="btn gold" onclick="saveSettings()">Save</button></div>
+  <h2>Claude Code (Max plan)</h2><div class="row"><button class="btn sm" onclick="testClaude()">Test connection</button><button class="btn sm" onclick="api('claude/login',{})">Open sign-in in Terminal</button><span class="small muted" id="cl-res"></span></div>
   <h2>Updates</h2><div id="upd-set" class="small muted">Checking…</div>`;drawUpdSettings();}
+async function testClaude(){$('#cl-res').textContent='Testing…';const r=await api('claude/test',{});
+  $('#cl-res').innerHTML=r.ok?`<span class="v-good">Working ✓</span> (${esc(r.mode)})`:`<span class="v-reject">${esc(r.message)}</span>`;status();}
 async function drawUpdSettings(){const u=await api('update/check');const el=$('#upd-set');if(!el)return;
   el.innerHTML=`<div class="kv"><div>This version</div><div>${esc(u.current)}</div><div>Latest</div><div>${u.ok?esc(u.latest):esc(u.message)}</div></div>
   <div class="row" style="margin-top:10px">${u.available?`<button class="btn gold sm" onclick="doUpdate()">Install ${esc(u.latest)}</button>`:''}<button class="btn sm" onclick="drawUpdSettings()">Check again</button>
